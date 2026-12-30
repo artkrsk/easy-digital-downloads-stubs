@@ -6,6 +6,9 @@ parameters:
         - ../vendor/php-stubs/wordpress-stubs/wordpress-stubs.php
         - ../vendor/php-stubs/wp-cli-stubs/wp-cli-stubs.php
         - ../easy-digital-downloads-stubs.php
+    # Which of these fire varies by PHPStan version and by what's in the stubs.
+    reportUnmatchedIgnoredErrors: false
+
     ignoreErrors:
         # Tests verify class existence / inheritance — PHPStan knows these are true
         # because stubs are loaded, but the tests validate runtime behavior.
