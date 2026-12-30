@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "439e344144bce682df65510696e7d247",
+    "content-hash": "f8399a138d7517d849551c217b00c9c1",
     "packages": [
         {
             "name": "php-stubs/wordpress-stubs",
