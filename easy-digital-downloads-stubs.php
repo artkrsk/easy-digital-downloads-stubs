@@ -4,7 +4,7 @@
 namespace {
 	// Easy Digital Downloads constants
 	if (!defined('EDD_VERSION')) {
-		define('EDD_VERSION', '3.7.3');
+		define('EDD_VERSION', '3.7.4');
 	}
 	if (!defined('EDD_PLUGIN_FILE')) {
 		define('EDD_PLUGIN_FILE', __FILE__);
@@ -2594,7 +2594,7 @@ namespace {
          *
          * @since 3.0
          *
-         * @param File_Download_Log $log         Log record from the database.
+         * @param \EDD\Logs\File_Download_Log $log         Log record from the database.
          * @param int               $customer_id Customer ID.
          *
          * @return array
@@ -8944,6 +8944,7 @@ namespace {
          * Ensures files are correctly mapped to an array starting with an index of 0
          *
          * @since 2.5
+         * @since 3.7.4 Keeps percent-encoded sequences in the file value.
          * @param array $files Array of all the file downloads.
          * @return array $files Array of the remapped file downloads
          */
@@ -9490,7 +9491,7 @@ namespace {
         /**
          * Environment Checker class.
          *
-         * @var EnvironmentChecker
+         * @var \EDD\Utils\EnvironmentChecker
          */
         protected $environment_checker;
         /**
@@ -9900,7 +9901,7 @@ namespace PayWithAmazon {
          *
          * @since  2.4
          * @since  3.7.2 Builds the order before the charge, so an order whose discount can't be claimed is refused unpaid.
-         * @param  $purchase_data array Cart details
+         * @param  array $purchase_data Cart details.
          * @return void
          */
         public function process_purchase($purchase_data)
@@ -12777,9 +12778,12 @@ namespace EDD\EventManagement {
 }
 namespace EDD\API\WP {
     /**
-     * Attachments Controller integration.
+     * Keeps product file attachments out of public attachment responses.
+     *
+     * Users who can edit products still see them.
      *
      * @since 3.3.5
+     * @since 3.7.4 Covers single media requests, oEmbed and attachment pages.
      */
     class Attachments implements \EDD\EventManagement\SubscriberInterface
     {
@@ -12794,19 +12798,72 @@ namespace EDD\API\WP {
          *
          * @since 3.3.5
          *
-         * @param array           $args Query arguments.
-         * @param WP_REST_Request $request The REST request.
+         * @param array            $args Query arguments.
+         * @param \WP_REST_Request $request The REST request.
          */
         public function filter_attachment_query($args, $request)
+        {
+        }
+        /**
+         * Responds to a single media request for a product file as if the attachment did not exist.
+         *
+         * @since 3.7.4
+         *
+         * @param \WP_REST_Response|\WP_HTTP_Response|\WP_Error|mixed $response The response so far.
+         * @param array                                               $handler  The route handler.
+         * @param \WP_REST_Request                                    $request  The REST request.
+         * @return \WP_REST_Response|\WP_HTTP_Response|\WP_Error|mixed
+         */
+        public function filter_attachment_request($response, $handler, $request)
+        {
+        }
+        /**
+         * Resolves an oEmbed request for a product file to no post.
+         *
+         * Hooked last, so a filter that resolves the URL again cannot return the attachment.
+         *
+         * @since 3.7.4
+         *
+         * @param int $post_id The post ID the requested URL resolved to.
+         * @return int
+         */
+        public function filter_oembed_post_id($post_id)
+        {
+        }
+        /**
+         * Refuses the attachment page of a product file.
+         *
+         * Hooked ahead of `redirect_canonical()`, which can end the request.
+         *
+         * @since 3.7.4
+         * @return void
+         */
+        public function block_attachment_page()
+        {
+        }
+        /**
+         * Clears the cached product file IDs when a download's file list, or an attachment's file or sizes, changes.
+         *
+         * @since 3.7.4
+         *
+         * @param int|int[] $meta_id   The meta ID, or IDs when deleted.
+         * @param int       $object_id The post ID.
+         * @param string    $meta_key  The meta key.
+         * @return void
+         */
+        public function clear_cache_for_files_meta($meta_id, $object_id, $meta_key)
         {
         }
         /**
          * Clears the cache when a download is updated.
          *
          * @since 3.3.5
+         *
+         * @param int      $post_id    The post ID.
+         * @param \WP_Post $post_after The post after the update.
          * @return void
          */
-        public function clear_cache($post_id, $post, $update)
+        public function clear_cache($post_id, $post_after)
         {
         }
     }
@@ -15823,6 +15880,8 @@ namespace EDD\Actions {
          * Whether a hook is blocked from being dispatched by the router.
          *
          * @since 3.7.1
+         * @since 3.7.4 The settings sanitize filters are blocked by name pattern.
+         * @since 3.7.4 The gateway processing hooks are blocked by name pattern.
          *
          * @param string $hook The full hook name, including the `edd_` prefix.
          * @return bool
@@ -18918,7 +18977,7 @@ namespace EDD\Admin\Emails {
          *
          * @since 3.3.0
          * @param array $data Data.
-         * @throws Exception If the email cannot be saved due to permissions, verification, or missing data.
+         * @throws \EDD\Utils\Exception If the email cannot be saved due to permissions, verification, or missing data.
          */
         public function save($data)
         {
@@ -19596,7 +19655,7 @@ namespace EDD\Admin\Exports\Exporters {
          * Get the transient.
          *
          * @since 3.3.8
-         * @return Transient
+         * @return \EDD\Utils\Transient
          */
         protected function get_transient()
         {
@@ -20859,8 +20918,8 @@ namespace EDD\Admin\Exports {
          *                            it when necessary.
          *                            }
          *
-         * @throws Exception        If the exporter already exists.
-         * @throws Invalid_Argument If required arguments are missing or invalid.
+         * @throws \EDD\Utils\Exception        If the exporter already exists.
+         * @throws \EDD\Utils\Exceptions\Invalid_Argument If required arguments are missing or invalid.
          * @throws \EDD_Exception   If the class file doesn't exist.
          */
         public function register_exporter(string $exporter_id, array $args)
@@ -21373,7 +21432,7 @@ namespace EDD\Admin\Extensions\Traits {
          * Updates the card configuration.
          *
          * @since 3.3.0
-         * @param ProductData $product_data The extension data returned from the Products API.
+         * @param \EDD\Admin\Extensions\ProductData $product_data The extension data returned from the Products API.
          * @return array
          */
         protected function get_configuration(\EDD\Admin\Extensions\ProductData $product_data)
@@ -21383,7 +21442,7 @@ namespace EDD\Admin\Extensions\Traits {
          * Update the button parameters.
          *
          * @since 3.3.0
-         * @param ProductData $product_data The extension data returned from the Products API.
+         * @param \EDD\Admin\Extensions\ProductData $product_data The extension data returned from the Products API.
          * @param bool|int    $item_id      The item ID.
          * @return array
          */
@@ -21422,7 +21481,7 @@ namespace EDD\Admin\Extensions {
         /**
          * Pass Manager class
          *
-         * @var Pass_Manager
+         * @var \EDD\Admin\Pass_Manager
          */
         protected $pass_manager;
         /**
@@ -22006,7 +22065,7 @@ namespace EDD\Admin\Installers {
          *     @type array  $hook_extra                  Extra arguments to pass to the filter hooks called by
          *                                               WP_Upgrader::run().
          * }
-         * @return array|false|WP_error The result from self::install_package() on success, otherwise a WP_Error,
+         * @return array|false|\WP_Error The result from self::install_package() on success, otherwise a WP_Error,
          *                              or false if unable to connect to the filesystem.
          */
         public function run($options)
@@ -22034,7 +22093,7 @@ namespace EDD\Admin\Installers {
          *                                 existing local file, it will be returned untouched.
          * @param bool   $check_signatures Whether to validate file signatures. Default false.
          * @param array  $hook_extra       Extra arguments to pass to the filter hooks. Default empty array.
-         * @return string|WP_Error The full path to the downloaded package file, or a WP_Error object.
+         * @return string|\WP_Error The full path to the downloaded package file, or a WP_Error object.
          */
         public function download_package($package, $check_signatures = false, $hook_extra = array())
         {
@@ -22048,7 +22107,7 @@ namespace EDD\Admin\Installers {
          * @param string $package        Full path to the package file.
          * @param bool   $delete_package Optional. Whether to delete the package file after attempting
          *                               to unpack it. Default true.
-         * @return string|WP_Error The path to the unpacked contents, or a WP_Error on failure.
+         * @return string|\WP_Error The path to the unpacked contents, or a WP_Error on failure.
          */
         public function unpack_package($package, $delete_package = true)
         {
@@ -22081,7 +22140,7 @@ namespace EDD\Admin\Installers {
          *                                               WP_Upgrader::install_package(). Default empty array.
          * }
          *
-         * @return array|WP_Error The result (also stored in `WP_Upgrader::$result`), or a WP_Error on failure.
+         * @return array|\WP_Error The result (also stored in `WP_Upgrader::$result`), or a WP_Error on failure.
          */
         public function install_package($args = array())
         {
@@ -23424,6 +23483,75 @@ namespace EDD\Admin\Promos\Footer {
 namespace EDD\Admin\Promos\Notices {
     // @codeCoverageIgnore
     /**
+     * A dismissible notice in standard WordPress notice markup, with its dismiss button among its actions.
+     *
+     * @since 3.7.4
+     */
+    abstract class WordPressNotice extends \EDD\Admin\Promos\Notices\Notice
+    {
+        /**
+         * Type of notice.
+         */
+        const TYPE = 'admin-notice';
+        /**
+         * The WordPress notice class, such as notice-warning or notice-info.
+         */
+        const NOTICE_CLASS = 'notice-info';
+        /**
+         * Displays the notice inside a standard WordPress notice.
+         *
+         * @since 3.7.4
+         * @return void
+         */
+        public function display()
+        {
+        }
+        /**
+         * Renders nothing; the dismiss button is one of the notice's actions.
+         *
+         * @since 3.7.4
+         * @return void
+         */
+        public function dismiss_button()
+        {
+        }
+    }
+    /**
+     * Tells store managers that Trust Cloudflare was turned on for them.
+     *
+     * @since 3.7.4
+     */
+    class CloudflareTrusted extends \EDD\Admin\Promos\Notices\WordPressNotice
+    {
+        /**
+         * The WordPress notice class.
+         */
+        const NOTICE_CLASS = 'notice-info';
+        /**
+         * The capability required to view and dismiss the notice.
+         */
+        const CAPABILITY = 'manage_shop_settings';
+        /**
+         * Displays the notice content.
+         *
+         * @since 3.7.4
+         * @return void
+         */
+        protected function _display()
+        {
+        }
+        /**
+         * Shows the notice on EDD admin screens while the automatically enabled setting is still on.
+         *
+         * @since 3.7.4
+         * @return bool
+         */
+        protected function _should_display()
+        {
+        }
+    }
+    // @codeCoverageIgnore
+    /**
      * Class Emails
      *
      * @since 3.3.0
@@ -23672,6 +23800,40 @@ namespace EDD\Admin\Promos\Notices {
          * This extends the general method as this notice should only display on EDD settings screens.
          *
          * @since 2.11.4
+         * @return bool
+         */
+        protected function _should_display()
+        {
+        }
+    }
+    /**
+     * Warns store managers when this request's forwarded IP address headers were ignored.
+     *
+     * @since 3.7.4
+     */
+    class IPAddressDetection extends \EDD\Admin\Promos\Notices\WordPressNotice
+    {
+        /**
+         * The WordPress notice class.
+         */
+        const NOTICE_CLASS = 'notice-warning';
+        /**
+         * The capability required to view and dismiss the notice.
+         */
+        const CAPABILITY = 'manage_shop_settings';
+        /**
+         * Displays the notice content.
+         *
+         * @since 3.7.4
+         * @return void
+         */
+        protected function _display()
+        {
+        }
+        /**
+         * Shows the notice on EDD admin screens when the resolver ignored this request's forwarded headers.
+         *
+         * @since 3.7.4
          * @return bool
          */
         protected function _should_display()
@@ -24110,7 +24272,7 @@ namespace EDD\Admin\Promos {
          *
          * @var string[]
          */
-        protected $notices = array('\EDD\Admin\Promos\Notices\License_Upgrade_Notice', '\EDD\Admin\Promos\Notices\Five_Star_Review_Dashboard', '\EDD\Admin\Promos\Notices\Five_Star_Review_Settings', '\EDD\Admin\Promos\Notices\Lite', '\EDD\Admin\Onboarding\Notice', '\EDD\Admin\Promos\Notices\Emails', '\EDD\Admin\Emails\Reset', '\EDD\Admin\Promos\Notices\Recurring', '\EDD\Admin\Promos\Notices\PriceChanges', '\EDD\Admin\Promos\Notices\SquareWebhooksModal', '\EDD\Admin\Promos\Notices\LogPruningConfirmModal', '\EDD\Admin\Promos\Notices\EmptyCartBehavior', '\EDD\Admin\Promos\Notices\VATHandling');
+        protected $notices = array('\EDD\Admin\Promos\Notices\License_Upgrade_Notice', '\EDD\Admin\Promos\Notices\Five_Star_Review_Dashboard', '\EDD\Admin\Promos\Notices\Five_Star_Review_Settings', '\EDD\Admin\Promos\Notices\Lite', '\EDD\Admin\Onboarding\Notice', '\EDD\Admin\Promos\Notices\Emails', '\EDD\Admin\Emails\Reset', '\EDD\Admin\Promos\Notices\Recurring', '\EDD\Admin\Promos\Notices\PriceChanges', '\EDD\Admin\Promos\Notices\SquareWebhooksModal', '\EDD\Admin\Promos\Notices\LogPruningConfirmModal', '\EDD\Admin\Promos\Notices\EmptyCartBehavior', '\EDD\Admin\Promos\Notices\VATHandling', '\EDD\Admin\Promos\Notices\IPAddressDetection', '\EDD\Admin\Promos\Notices\CloudflareTrusted');
         /**
          * Notices constructor.
          */
@@ -24253,7 +24415,7 @@ namespace EDD\Admin {
          *
          * @since 3.0
          *
-         * @param Order_Item|Order_Adjustment $item        Order item or adjustment object.
+         * @param \EDD\Orders\Order_Item|\EDD\Orders\Order_Adjustment $item        Order item or adjustment object.
          * @param string                      $column_name The name of the column.
          *
          * @return string Column name.
@@ -24266,7 +24428,7 @@ namespace EDD\Admin {
          *
          * @since 3.0
          *
-         * @param Order_Item|Order_Adjustment $item Order Item or Order Adjustment object.
+         * @param \EDD\Orders\Order_Item|\EDD\Orders\Order_Adjustment $item Order Item or Order Adjustment object.
          *
          * @return string
          */
@@ -24278,7 +24440,7 @@ namespace EDD\Admin {
          *
          * @since 3.0
          *
-         * @param Order_Item|Order_Adjustment $item Order Item object.
+         * @param \EDD\Orders\Order_Item|\EDD\Orders\Order_Adjustment $item Order Item object.
          *
          * @return string Data shown in the Name column
          */
@@ -24325,7 +24487,7 @@ namespace EDD\Admin {
          * This includes order items and order adjustments.
          *
          * @since 3.0
-         * @return Order[]|Order_Adjustment[] All order items and order adjustments associated with the current order.
+         * @return \EDD\Orders\Order[]|\EDD\Orders\Order_Adjustment[] All order items and order adjustments associated with the current order.
          */
         public function get_data()
         {
@@ -24343,7 +24505,7 @@ namespace EDD\Admin {
          *
          * @since 3.0
          *
-         * @param Order_Item|Order_Adjustment $item Order item object.
+         * @param \EDD\Orders\Order_Item|\EDD\Orders\Order_Adjustment $item Order item object.
          */
         public function single_row($item)
         {
@@ -24614,6 +24776,62 @@ namespace EDD\Admin\Settings {
          * @return string The description for the setting.
          */
         protected static function get_behavior_setting_description()
+        {
+        }
+    }
+    // @codeCoverageIgnore
+    /**
+     * Text shared by the admin notice and Site Health test that warn about ignored forwarded IP headers.
+     *
+     * Strings are returned unescaped; callers escape for their output context.
+     *
+     * @since 3.7.4
+     */
+    class IPAddressDetection
+    {
+        /**
+         * Gets the warning heading.
+         *
+         * @since 3.7.4
+         * @return string
+         */
+        public static function get_warning_heading(): string
+        {
+        }
+        /**
+         * Gets the advice for a request that came through an untrusted Cloudflare edge.
+         *
+         * @since 3.7.4
+         * @return string
+         */
+        public static function get_cloudflare_advice(): string
+        {
+        }
+        /**
+         * Gets the advice for a Cloudflare header sent from outside Cloudflare's published network.
+         *
+         * @since 3.7.4
+         * @return string
+         */
+        public static function get_cloudflare_egress_advice(): string
+        {
+        }
+        /**
+         * Gets the label for the link to the setting.
+         *
+         * @since 3.7.4
+         * @return string
+         */
+        public static function get_review_label(): string
+        {
+        }
+        /**
+         * Gets the URL of the settings tab that holds IP Address Detection.
+         *
+         * @since 3.7.4
+         * @return string
+         */
+        public static function get_settings_url(): string
         {
         }
     }
@@ -25303,6 +25521,41 @@ namespace EDD\Admin\Settings\Sanitize\Tabs\Misc {
         {
         }
     }
+    /**
+     * Sanitizes the Main section of the Misc tab.
+     *
+     * @since 3.7.4
+     */
+    class Main extends \EDD\Admin\Settings\Sanitize\Tabs\Section
+    {
+        /**
+         * The broadest IPv4 range a trusted proxy may be, the size of 10.0.0.0/8.
+         *
+         * @since 3.7.4
+         * @var int
+         */
+        const MIN_IPV4_PREFIX = 8;
+        /**
+         * The broadest IPv6 range a trusted proxy may be, the size of fc00::/7.
+         *
+         * @since 3.7.4
+         * @var int
+         */
+        const MIN_IPV6_PREFIX = 7;
+        /**
+         * Sanitizes the trusted proxies into one IP address or CIDR range per line.
+         *
+         * Entries that are neither are dropped and listed in a notice.
+         *
+         * @since 3.7.4
+         *
+         * @param string|array $value The posted proxies.
+         * @return string
+         */
+        protected static function sanitize_ip_trusted_proxies($value)
+        {
+        }
+    }
 }
 namespace EDD\Admin\Settings\Sanitize\Tabs {
     // @codeCoverageIgnore
@@ -25455,7 +25708,7 @@ namespace EDD\Admin\Settings\Traits {
          * @since 3.6.1
          * @param string $requirement The requirement setting ID to check.
          * @param array  $classes     Additional CSS classes to include. Pass 'inverse' to use inverse logic.
-         * @param mixed  $value       The value to check against (for select fields, etc.).
+         * @param mixed  $value       The value to check against (for select fields, etc.). An array shows the field for any of its values.
          * @return string Space-separated CSS class string.
          */
         protected function get_requires_css_class(string $requirement, array $classes = array(), $value = false)
@@ -25746,7 +25999,6 @@ namespace EDD\Admin\Settings\Tabs {
         {
         }
     }
-    // @codeCoverageIgnore
     /**
      * Misc settings tab class.
      *
@@ -26156,6 +26408,34 @@ namespace EDD\Admin\SiteHealth {
          * @return array
          */
         public function get()
+        {
+        }
+    }
+    /**
+     * Flags a site whose proxy forwards the customer's address from a hop the store does not trust.
+     *
+     * @since 3.7.4
+     */
+    class IPAddressDetection extends \EDD\Admin\SiteHealth\Test
+    {
+        /**
+         * Gets the test.
+         *
+         * Skipped in cron: only a request from a browser passes through the proxy being checked for.
+         *
+         * @since 3.7.4
+         * @return array
+         */
+        public function get()
+        {
+        }
+        /**
+         * Tests whether the current request's forwarded headers were ignored.
+         *
+         * @since 3.7.4
+         * @return array
+         */
+        public function get_test_ip_address_detection()
         {
         }
     }
@@ -27859,6 +28139,37 @@ namespace EDD\Assets {
         {
         }
     }
+    /**
+     * Shared component assets.
+     *
+     * EDD's block stylesheets and `edd-styles` depend on the `edd-components` stylesheet, and
+     * extensions can declare either handle as a dependency, so the assets load only where needed.
+     *
+     * @since 3.7.4
+     */
+    class Components
+    {
+        /**
+         * Registers the component stylesheet and script.
+         *
+         * Registered even when styles are disabled, because blocks depend on the stylesheet.
+         *
+         * @since 3.7.4
+         * @return void
+         */
+        public static function register()
+        {
+        }
+        /**
+         * Gets the file system path to the component stylesheet.
+         *
+         * @since 3.7.4
+         * @return string
+         */
+        public static function get_stylesheet_path()
+        {
+        }
+    }
     // @codeCoverageIgnore
     /**
      * Localization class.
@@ -27893,6 +28204,7 @@ namespace EDD\Assets {
          * Register the EDD stylesheet.
          *
          * @since 3.3.0
+         * @since 3.7.4 Depends on the shared components stylesheet.
          * @return void
          */
         public static function register()
@@ -28650,6 +28962,80 @@ namespace EDD\Cache {
         }
     }
 }
+namespace EDD\Captcha {
+    /**
+     * Registers the CAPTCHA scripts and renders the token input for every form that uses it.
+     *
+     * @since 3.7.4
+     */
+    class Handler implements \EDD\EventManagement\SubscriberInterface
+    {
+        /**
+         * Gets the subscribed events.
+         *
+         * @since 3.7.4
+         * @return array
+         */
+        public static function get_subscribed_events()
+        {
+        }
+        /**
+         * Registers the provider API, provider handler, and core CAPTCHA scripts.
+         *
+         * @since 3.7.4
+         * @return void
+         */
+        public function register()
+        {
+        }
+        /**
+         * Renders the CAPTCHA inside the checkout purchase form when the CAPTCHA applies.
+         *
+         * @since 3.7.4
+         * @return void
+         */
+        public function render_checkout()
+        {
+        }
+        /**
+         * Enqueues the CAPTCHA script and renders the token input when a provider is configured.
+         *
+         * @since 3.7.4
+         * @return void
+         */
+        public function render()
+        {
+        }
+        /**
+         * Renders the hidden input the CAPTCHA script fills with the token.
+         *
+         * @since 3.7.4
+         * @return void
+         */
+        public function render_input()
+        {
+        }
+        /**
+         * Gets the parameters localized into the CAPTCHA script.
+         *
+         * @since 3.7.4
+         * @param \EDD\Captcha\Providers\Provider|null $provider The active provider.
+         * @return array
+         */
+        public function get_localize_args($provider = null)
+        {
+        }
+        /**
+         * Gets the active provider's site key.
+         *
+         * @since 3.7.4
+         * @return false|string
+         */
+        public function get_site_key()
+        {
+        }
+    }
+}
 namespace EDD\Captcha\Providers {
     // @codeCoverageIgnore
     /**
@@ -29072,9 +29458,40 @@ namespace EDD\Captcha {
          * Validates the CAPTCHA response.
          *
          * @since 3.5.3
+         * @since 3.7.4 Validates the token posted with checkout, registration, and lost password forms.
          * @return void
          */
         public function validate()
+        {
+        }
+        /**
+         * Validates the CAPTCHA on the REST checkout routes, which skip `edd_pre_process_purchase`.
+         *
+         * @since 3.7.4
+         * @return void
+         */
+        public function validate_rest_checkout()
+        {
+        }
+        /**
+         * Validates the CAPTCHA on the registration form, which renders it whenever a provider is configured.
+         *
+         * @since 3.7.4
+         * @return void
+         */
+        public function validate_register()
+        {
+        }
+        /**
+         * Validates the CAPTCHA on the EDD lost password form.
+         *
+         * Errors go on the `WP_Error`, since `retrieve_password()` sends the reset email unless it holds one.
+         *
+         * @since 3.7.4
+         * @param \WP_Error $errors The lost password errors.
+         * @return void
+         */
+        public function validate_lost_password($errors)
         {
         }
         /**
@@ -31404,7 +31821,7 @@ namespace EDD {
          *
          * @since 3.0
          *
-         * @var Database\Schema
+         * @var \EDD\Database\Schema
          */
         public $schema = false;
         /**
@@ -31412,7 +31829,7 @@ namespace EDD {
          *
          * @since 3.0
          *
-         * @var Database\Table
+         * @var \EDD\Database\Table
          */
         public $table = false;
         /**
@@ -31420,7 +31837,7 @@ namespace EDD {
          *
          * @since 3.0
          *
-         * @var Database\Table
+         * @var \EDD\Database\Table
          */
         public $meta = false;
         /**
@@ -31428,7 +31845,7 @@ namespace EDD {
          *
          * @since 3.0
          *
-         * @var Database\Query
+         * @var \EDD\Database\Query
          */
         public $query = false;
         /**
@@ -31436,7 +31853,7 @@ namespace EDD {
          *
          * @since 3.0
          *
-         * @var Database\Row|object
+         * @var \EDD\Database\Row|object
          */
         public $object = false;
         /**
@@ -32065,6 +32482,41 @@ namespace EDD\Cron\Components {
          * @return void
          */
         public function get_notifications()
+        {
+        }
+    }
+    /**
+     * Order On Hold email cron component.
+     *
+     * @since 3.7.4
+     */
+    class OrderOnHoldEmail extends \EDD\Cron\Components\Component
+    {
+        /**
+         * The component ID.
+         *
+         * @since 3.7.4
+         * @var string
+         */
+        protected static $id = 'order_on_hold_email';
+        /**
+         * Gets the subscribed events.
+         *
+         * @since 3.7.4
+         * @return array
+         */
+        public static function get_subscribed_events(): array
+        {
+        }
+        /**
+         * Sends the Order On Hold email if the order is still on hold.
+         *
+         * @since 3.7.4
+         *
+         * @param int $order_id The order ID.
+         * @return void
+         */
+        public function send_email($order_id)
         {
         }
     }
@@ -33128,6 +33580,21 @@ namespace EDD\Cron\Schedulers {
          */
         public function has_pending(string $hook, array $args = array(), string $group = ''): bool;
         /**
+         * Schedule the next run of a chain from inside its running step.
+         *
+         * Skips only when a matching action is already pending, so the running step,
+         * which schedule_single() counts as scheduled, never blocks its own continuation.
+         *
+         * @since 3.7.4
+         *
+         * @param string $hook      The hook name to execute.
+         * @param int    $timestamp When the continuation should run.
+         * @param array  $args      Optional arguments to pass to the hook.
+         * @param string $group     Optional group identifier.
+         * @return bool True if the continuation is scheduled, false otherwise.
+         */
+        public function schedule_continuation(string $hook, int $timestamp, array $args = array(), string $group = ''): bool;
+        /**
          * Search for scheduled actions.
          *
          * @since 3.6.5
@@ -33307,6 +33774,23 @@ namespace EDD\Cron\Schedulers {
          * @return bool True if a matching action is pending, false otherwise.
          */
         public function has_pending(string $hook, array $args = array(), string $group = ''): bool
+        {
+        }
+        /**
+         * Schedule the next run of a chain from inside its running step.
+         *
+         * Skips only when a matching action is already pending, so the running step,
+         * which schedule_single() counts as scheduled, never blocks its own continuation.
+         *
+         * @since 3.7.4
+         *
+         * @param string $hook      The hook name to execute.
+         * @param int    $timestamp When the continuation should run.
+         * @param array  $args      Optional arguments to pass to the hook.
+         * @param string $group     Optional group identifier. Default 'edd'.
+         * @return bool True if the continuation is scheduled, false otherwise.
+         */
+        public function schedule_continuation(string $hook, int $timestamp, array $args = array(), string $group = ''): bool
         {
         }
         /**
@@ -33553,6 +34037,23 @@ namespace EDD\Cron\Schedulers {
          * @return bool True if a matching action is pending, false otherwise.
          */
         public function has_pending(string $hook, array $args = array(), string $group = ''): bool
+        {
+        }
+        /**
+         * Schedule the next run of a chain from inside its running step.
+         *
+         * WP-Cron removes an event from the cron array before running it, so the
+         * running step never matches and schedule_single() already does the job.
+         *
+         * @since 3.7.4
+         *
+         * @param string $hook      The hook name to execute.
+         * @param int    $timestamp When the continuation should run.
+         * @param array  $args      Optional arguments to pass to the hook.
+         * @param string $group     Optional group identifier (unused in WP-Cron).
+         * @return bool True if the continuation is scheduled, false otherwise.
+         */
+        public function schedule_continuation(string $hook, int $timestamp, array $args = array(), string $group = ''): bool
         {
         }
         /**
@@ -34610,6 +35111,21 @@ namespace EDD\Database {
         public function validate_uuid($value = '')
         {
         }
+        /**
+         * Sanitizes a stored text value so it can never carry markup.
+         *
+         * Output must still be escaped where these values are displayed; this only keeps the stored
+         * value free of tag-like spans. A `<` that opens no closed tag is stored encoded as `&lt;`.
+         * `wp_kses()` is not used because its result differs between WordPress versions.
+         *
+         * @since 3.7.4
+         *
+         * @param mixed $value The incoming column value.
+         * @return mixed The sanitized value, unchanged when not a string.
+         */
+        public static function validate_text($value)
+        {
+        }
         /** Table Helpers *********************************************************/
         /**
          * Return a string representation of what this column's properties look like
@@ -34732,7 +35248,7 @@ namespace EDD\Database {
          * Gets a notification by ID.
          *
          * @param int $id
-         * @return false|Notification
+         * @return false|\EDD\Models\Notification
          */
         public function get($id)
         {
@@ -34742,7 +35258,7 @@ namespace EDD\Database {
          *
          * @param string $column_name
          * @param string $column_value
-         * @return false|Notification
+         * @return false|\EDD\Models\Notification
          */
         public function get_item_by($column_name = '', $column_value = '')
         {
@@ -34756,7 +35272,7 @@ namespace EDD\Database {
          * @param bool $conditionsOnly If set to true, then only the `conditions` column is retrieved
          *                             for each notification.
          *
-         * @return Notification[]
+         * @return \EDD\Models\Notification[]
          */
         public function getActiveNotifications($conditionsOnly = false)
         {
@@ -34776,7 +35292,7 @@ namespace EDD\Database {
          *     @type string $source    Filter by notification source.
          *     @type string $type      Filter by notification type.
          * }
-         * @return Notification[]
+         * @return \EDD\Models\Notification[]
          */
         public function getNotifications($args = array())
         {
@@ -34788,7 +35304,7 @@ namespace EDD\Database {
          *
          * @since 3.6.6
          *
-         * @return Notification[]
+         * @return \EDD\Models\Notification[]
          */
         public function getDismissedNotifications()
         {
@@ -36230,7 +36746,7 @@ namespace EDD\Database\Queries {
          *
          * @since 3.7.3
          *
-         * @return Query[]
+         * @return \EDD\Database\Query[]
          */
         protected function get_cache_dependency_queries()
         {
@@ -37823,7 +38339,7 @@ namespace EDD\Database\Schemas {
             // status.
             array('name' => 'status', 'type' => 'varchar', 'length' => '20', 'default' => 'active', 'sortable' => true, 'transition' => true),
             // name.
-            array('name' => 'name', 'type' => 'mediumtext', 'searchable' => true, 'sortable' => true, 'validate' => 'sanitize_text_field'),
+            array('name' => 'name', 'type' => 'mediumtext', 'searchable' => true, 'sortable' => true, 'validate' => array(\EDD\Database\Column::class, 'validate_text')),
             // address.
             array('name' => 'address', 'type' => 'mediumtext', 'searchable' => true, 'sortable' => true, 'validate' => 'sanitize_text_field'),
             // address2.
@@ -37931,7 +38447,7 @@ namespace EDD\Database\Schemas {
             // email
             array('name' => 'email', 'type' => 'varchar', 'length' => '100', 'cache_key' => true, 'searchable' => true, 'sortable' => true),
             // name
-            array('name' => 'name', 'type' => 'varchar', 'length' => '255', 'searchable' => true, 'sortable' => true),
+            array('name' => 'name', 'type' => 'varchar', 'length' => '255', 'searchable' => true, 'sortable' => true, 'validate' => array(\EDD\Database\Column::class, 'validate_text')),
             // status
             array('name' => 'status', 'type' => 'varchar', 'length' => '20', 'default' => 'active', 'sortable' => true, 'transition' => true),
             // purchase_value
@@ -38330,7 +38846,7 @@ namespace EDD\Database\Schemas {
             // type.
             array('name' => 'type', 'type' => 'varchar', 'length' => '20', 'default' => 'billing', 'sortable' => true, 'transition' => true),
             // name
-            array('name' => 'name', 'type' => 'mediumtext', 'searchable' => true, 'sortable' => true, 'validate' => 'sanitize_text_field'),
+            array('name' => 'name', 'type' => 'mediumtext', 'searchable' => true, 'sortable' => true, 'validate' => array(\EDD\Database\Column::class, 'validate_text')),
             // address
             array('name' => 'address', 'type' => 'mediumtext', 'searchable' => true, 'sortable' => true, 'validate' => 'sanitize_text_field'),
             // address2
@@ -39696,6 +40212,13 @@ namespace EDD\Discounts {
          */
         const META_KEY = '_edd_discount_completion_held';
         /**
+         * Hold reason recorded when a discount had no use left.
+         *
+         * @since 3.7.4
+         * @var string
+         */
+        const HOLD_REASON = 'discount_max_uses';
+        /**
          * Gets the subscribed events.
          *
          * @since 3.7.2
@@ -39722,6 +40245,17 @@ namespace EDD\Discounts {
         {
         }
         /**
+         * Adds the label for the discount hold reason.
+         *
+         * @since 3.7.4
+         *
+         * @param array $reasons The hold reason labels, keyed by reason.
+         * @return array
+         */
+        public function add_hold_reason($reasons)
+        {
+        }
+        /**
          * Whether an order is on hold because a discount had no use left.
          *
          * @since 3.7.2
@@ -39730,6 +40264,17 @@ namespace EDD\Discounts {
          * @return bool
          */
         public static function holds($order_id): bool
+        {
+        }
+        /**
+         * Whether the order's recorded hold reason is a discount with no use left.
+         *
+         * @since 3.7.4
+         *
+         * @param int $order_id The order ID.
+         * @return bool
+         */
+        public static function has_discount_hold_reason($order_id): bool
         {
         }
     }
@@ -39763,6 +40308,21 @@ namespace EDD\Discounts {
          * @return float|array
          */
         public function get_discount_amount($per_discount = false)
+        {
+        }
+        /**
+         * Gets how much each discount takes off a set of items when all the discounts apply together.
+         *
+         * Each item's shares come from its per-discount breakdown, so the amounts add up to
+         * the item discounts even when the discounts together would exceed an item.
+         *
+         * @since 3.7.4
+         *
+         * @param array                    $items     The items, each with an `item_price`.
+         * @param \EDD_Discount[]|string[] $discounts The discounts, in the order they apply.
+         * @return float[] The discount amounts, keyed by discount code.
+         */
+        public static function get_amounts_by_code($items, $discounts): array
         {
         }
     }
@@ -40045,10 +40605,7 @@ namespace EDD\Downloads {
     }
     // @codeCoverageIgnore
     /**
-     * Decides whether a file row may name the attachment or file it carries.
-     *
-     * A write with no current user is programmatic, so there is no row owner to check a reference
-     * against, and a reference that names an existing attachment or file is allowed as it stands.
+     * Decides whether a file row may name the attachment or file it carries, and sanitizes the file value.
      *
      * @since 3.7.1
      */
@@ -40070,14 +40627,48 @@ namespace EDD\Downloads {
          *
          * A file this server does not read is the store's own decision. A local file is held to the
          * attachment it resolves to; one that resolves to no attachment needs the capability to edit
-         * others' products.
+         * others' products. A value is judged by its percent-decoded form, and also by its stored
+         * spelling when that names a file on this server, since direct delivery reads the stored
+         * spelling. A decoded leading or trailing space is judged as naming no attachment. A value that
+         * decodes to a null byte names no file and is refused. A URL is also judged as a browser and web
+         * server read it, since delivery redirects to a URL this server does not translate, and the value
+         * is held to any attachment `resolve_listed_attachment_id()` finds for it.
          *
          * @since 3.7.1
+         * @since 3.7.4 Judges the percent-decoded value and the stored spelling.
+         * @since 3.7.4 Also judges a URL as a browser and web server read it, and the attachment a listed file names.
          *
          * @param string $file The path or URL named by the file row.
          * @return bool
          */
         public static function can_reference_file($file)
+        {
+        }
+        /**
+         * Sanitizes a file row's path or URL the way `sanitize_text_field()` does, keeping percent-encoded sequences.
+         *
+         * Mirrors WordPress's `_sanitize_text_fields()` without its percent-encoding strip.
+         *
+         * @since 3.7.4
+         *
+         * @param string $file The path or URL named by the file row.
+         * @return string
+         */
+        public static function sanitize_reference($file)
+        {
+        }
+        /**
+         * The attachment a listed file names by its stored or served spelling, or by its GUID, or 0.
+         *
+         * Matches more spellings than delivery reads, so a match may only hide or refuse a file, never
+         * allow one.
+         *
+         * @since 3.7.4
+         *
+         * @param string $file The listed path or URL.
+         * @return int
+         */
+        public static function resolve_listed_attachment_id($file)
         {
         }
     }
@@ -40190,6 +40781,24 @@ namespace EDD\Downloads {
          * @return string
          */
         public static function without_query_string($file)
+        {
+        }
+        /**
+         * A URL as a browser and web server read it, or the value unchanged.
+         *
+         * Delivery redirects to a URL it does not read from disk, so the browser's reading is the file
+         * served: backslashes before the query string read as slashes, the host decoded and lowercased
+         * without a trailing dot, no credentials, fragment or default port, the path decoded once with
+         * repeated slashes read as one and dot segments resolved, and the uploads URL matched without
+         * regard to case. A value that is not an HTTP or HTTPS URL, or that decodes to a null byte, is
+         * returned unchanged.
+         *
+         * @since 3.7.4
+         *
+         * @param string $file The path or URL a file row names.
+         * @return string
+         */
+        public static function served_spelling($file)
         {
         }
     }
@@ -40671,10 +41280,6 @@ namespace EDD\Elementor\Checkout {
          * output lands INSIDE the <form> tag, mirroring the block purchase form order
          * (PurchaseForm.php). Intentionally mirrors the CLASSIC (no-arg) signature.
          *
-         * The captcha renders here, after the bottom hook, mirroring the block purchase
-         * form: the classic/gateway-AJAX purchase form (edd_show_purchase_form) never
-         * emits it, so the Elementor path would otherwise omit the checkout captcha.
-         *
          * @since 3.7.0
          *
          * @return void
@@ -40821,14 +41426,14 @@ namespace EDD\Elementor\Widgets\Traits {
          * Control registry instance.
          *
          * @since 3.6.0
-         * @var Registry
+         * @var \EDD\Elementor\Widgets\Controls\Registry
          */
         private $control_registry;
         /**
          * Get the control registry instance.
          *
          * @since 3.6.0
-         * @return Registry
+         * @return \EDD\Elementor\Widgets\Controls\Registry
          */
         private function get_control_registry(): \EDD\Elementor\Widgets\Controls\Registry
         {
@@ -41496,13 +42101,12 @@ namespace EDD\Elementor\Subscribers {
         {
         }
         /**
-         * Close the page-level purchase form: fire the bottom hook, close form + wrapper.
+         * Close the page-level purchase form: close form + wrapper.
          *
-         * Once the engaging element id's depth returns to 0 this fires
-         * edd_checkout_form_bottom (+ captcha) INSIDE the form via
-         * FormLayer::render_form_bottom(), echoes FormLayer::form_close(), fires
-         * edd_after_purchase_form BETWEEN the form close and the wrapper close (matching the
-         * block checkout.php), then echoes FormLayer::wrap_close().
+         * Once the engaging element id's depth returns to 0 this echoes
+         * FormLayer::form_close(), fires edd_after_purchase_form BETWEEN the form close and
+         * the wrapper close (matching the block checkout.php), then echoes
+         * FormLayer::wrap_close(). The bottom hooks already fired inside the box.
          *
          * @since 3.7.0
          *
@@ -43242,7 +43846,7 @@ namespace EDD\Elementor\Widgets\Controls {
          * Constructor.
          *
          * @since 3.6.0
-         * @param Controls_Stack $widget The widget or container element instance (any Controls_Stack).
+         * @param \Elementor\Controls_Stack $widget The widget or container element instance (any Controls_Stack).
          * @param string         $selector_prefix Optional. Selector prefix. Default '{{WRAPPER}}'.
          * @param array          $selector_mappings Optional. Widget-specific selector mappings. Default empty array.
          */
@@ -44074,7 +44678,7 @@ namespace EDD\Emails {
          * @param string $id    The email to register. This must be a unique ID.
          * @param string $class The fully qualified class to use for this email.
          *
-         * @throws Exception
+         * @throws \Exception
          */
         public static function register($id = '', $class = '')
         {
@@ -44255,6 +44859,47 @@ namespace EDD\Emails\Tags\Definitions {
          * @var array
          */
         protected $contexts = array('order');
+        /**
+         * {@inheritDoc}
+         */
+        public function get_label(): string
+        {
+        }
+        /**
+         * {@inheritDoc}
+         */
+        public function get_description(): string
+        {
+        }
+        /**
+         * {@inheritDoc}
+         */
+        public function render($object_id, $email_object = null, $context = ''): string
+        {
+        }
+    }
+    // @codeCoverageIgnore
+    /**
+     * Current date email tag.
+     *
+     * @since 3.7.4
+     */
+    class CurrentDate extends \EDD\Emails\Tags\Definitions\Tag
+    {
+        /**
+         * Tag identifier.
+         *
+         * @since 3.7.4
+         * @var string
+         */
+        protected $tag = 'current_date';
+        /**
+         * Contexts.
+         *
+         * @since 3.7.4
+         * @var array
+         */
+        protected $contexts = array();
         /**
          * {@inheritDoc}
          */
@@ -44540,6 +45185,53 @@ namespace EDD\Emails\Tags\Definitions {
          * @var array
          */
         protected $contexts = array('user', 'order', 'refund');
+        /**
+         * {@inheritDoc}
+         */
+        public function get_label(): string
+        {
+        }
+        /**
+         * {@inheritDoc}
+         */
+        public function get_description(): string
+        {
+        }
+        /**
+         * {@inheritDoc}
+         */
+        public function render($object_id, $email_object = null, $context = ''): string
+        {
+        }
+    }
+    /**
+     * Hold reason email tag.
+     *
+     * @since 3.7.4
+     */
+    class HoldReason extends \EDD\Emails\Tags\Definitions\Tag
+    {
+        /**
+         * Tag identifier.
+         *
+         * @since 3.7.4
+         * @var string
+         */
+        protected $tag = 'hold_reason';
+        /**
+         * Contexts.
+         *
+         * @since 3.7.4
+         * @var array
+         */
+        protected $contexts = array('order');
+        /**
+         * Recipients.
+         *
+         * @since 3.7.4
+         * @var array
+         */
+        protected $recipients = array('admin');
         /**
          * {@inheritDoc}
          */
@@ -45660,7 +46352,7 @@ namespace EDD\Emails\Tags {
          * @since 3.3.0
          * @deprecated 3.7.1 Use EDD\Emails\Tags\Definitions\RefundLink::render_deprecated_tag().
          * @param int                            $refund_id        Refund ID.
-         * @param Order                          $refund           Refund object.
+         * @param \EDD\Orders\Order                          $refund           Refund object.
          * @param string|\EDD\Emails\Types\Email $context_or_email Context or email object.
          * @return string
          */
@@ -45673,7 +46365,7 @@ namespace EDD\Emails\Tags {
          * @since 3.3.0
          * @deprecated 3.7.1 Use EDD\Emails\Tags\Definitions\OrderDetailsLink::render_deprecated_tag().
          * @param int    $order_id Order ID.
-         * @param Order  $order    Order object.
+         * @param \EDD\Orders\Order  $order    Order object.
          * @param string $context  The context.
          * @return string
          */
@@ -46037,7 +46729,7 @@ namespace EDD\Emails\Templates {
          *
          * @since 3.3.0
          * @param string $email_id The email ID.
-         * @param Email  $email    Optional. The email object, if already instantiated.
+         * @param \EDD\Emails\Email  $email    Optional. The email object, if already instantiated.
          */
         public function __construct($email_id = '', $email = null)
         {
@@ -46637,6 +47329,93 @@ namespace EDD\Emails\Templates {
     }
     // @codeCoverageIgnore
     /**
+     * Order On Hold email template.
+     *
+     * @since 3.7.4
+     */
+    class OrderOnHold extends \EDD\Emails\Templates\EmailTemplate
+    {
+        /**
+         * Whether the email can be previewed.
+         *
+         * @since 3.7.4
+         * @var bool
+         */
+        protected $can_preview = true;
+        /**
+         * Whether a test email can be sent.
+         *
+         * @since 3.7.4
+         * @var bool
+         */
+        protected $can_test = true;
+        /**
+         * Unique identifier for this template.
+         *
+         * @since 3.7.4
+         * @var string
+         */
+        protected $email_id = 'order_on_hold';
+        /**
+         * The email recipient.
+         *
+         * @since 3.7.4
+         * @var string
+         */
+        protected $recipient = 'admin';
+        /**
+         * The email context.
+         *
+         * @since 3.7.4
+         * @var string
+         */
+        protected $context = 'order';
+        /**
+         * The email meta.
+         *
+         * @since 3.7.4
+         * @var array
+         */
+        protected $meta = array('recipients' => '');
+        /**
+         * Name of the template.
+         *
+         * @since 3.7.4
+         * @return string
+         */
+        public function get_name()
+        {
+        }
+        /**
+         * Description of the email.
+         *
+         * @since 3.7.4
+         * @return string
+         */
+        public function get_description()
+        {
+        }
+        /**
+         * Define the default email properties.
+         *
+         * @since 3.7.4
+         * @return array
+         */
+        public function defaults(): array
+        {
+        }
+        /**
+         * The email properties that can be edited.
+         *
+         * @since 3.7.4
+         * @return array
+         */
+        protected function get_editable_properties(): array
+        {
+        }
+    }
+    // @codeCoverageIgnore
+    /**
      * Class OrderReceipt
      *
      * @since 3.3.0
@@ -47059,10 +47838,10 @@ namespace EDD\Emails\Templates {
          * @since 3.3.0
          *
          * @param string $id The email ID.
-         * @param Email  $email Optional. The email object, if already instantiated.
+         * @param \EDD\Emails\Email  $email Optional. The email object, if already instantiated.
          *
          * @return EmailTemplate
-         * @throws Exception If the email class cannot be instantiated.
+         * @throws \EDD\Utils\Exception If the email class cannot be instantiated.
          */
         public function get_email_by_id($id, $email = null)
         {
@@ -47073,7 +47852,7 @@ namespace EDD\Emails\Templates {
          * @param string $class_name Name of the class.
          * @param array  $arguments  Optional arguments for the class.
          * @return EmailTemplate
-         * @throws Exception If the class is not registered.
+         * @throws \EDD\Utils\Exception If the class is not registered.
          */
         public function get_email($class_name, $arguments = array())
         {
@@ -47086,7 +47865,7 @@ namespace EDD\Emails\Templates {
          * @param string $class_name The class name.
          * @param array  $arguments  Optional. The array of arguments.
          * @return \EDD\Emails\EmailTemplate
-         * @throws Exception If the class does not exist or does not extend the `EmailTemplate` class.
+         * @throws \EDD\Utils\Exception If the class does not exist or does not extend the `EmailTemplate` class.
          */
         public function make_email_class($class_name, $arguments = array())
         {
@@ -47311,7 +48090,7 @@ namespace EDD\Emails\Traits {
          * @since 3.7.1 Requires the order ID to be a number.
          *
          * @param int           $order_id The order ID.
-         * @param Order         $order    The Order object.
+         * @param \EDD\Orders\Order         $order    The Order object.
          * @param \EDD_Customer $customer The customer object.
          *
          * @return void
@@ -47322,7 +48101,7 @@ namespace EDD\Emails\Traits {
         /**
          * Send the order receipt.
          *
-         * @param Order $order The order object.
+         * @param \EDD\Orders\Order $order The order object.
          * @return void
          */
         private function send_receipt(\EDD\Orders\Order $order)
@@ -47331,7 +48110,7 @@ namespace EDD\Emails\Traits {
         /**
          * Send the admin order notice.
          *
-         * @param Order $order The order object.
+         * @param \EDD\Orders\Order $order The order object.
          * @return void
          */
         private function send_admin_notice(\EDD\Orders\Order $order)
@@ -47425,6 +48204,13 @@ namespace EDD\Emails {
         use \EDD\Emails\Traits\Preview;
         use \EDD\Emails\Traits\Orders;
         /**
+         * The cron hook that sends the Order On Hold email.
+         *
+         * @since 3.7.4
+         * @var string
+         */
+        const ORDER_ON_HOLD_HOOK = 'edd/emails/order_on_hold';
+        /**
          * Get the events that this subscriber is subscribed to.
          *
          * @since 3.2.0
@@ -47467,6 +48253,39 @@ namespace EDD\Emails {
          * @return void
          */
         public function send_new_user_email($user_id, $user_data = array())
+        {
+        }
+        /**
+         * Schedules the Order On Hold email when an order is put on hold.
+         *
+         * Sending later lets a dispute record its hold reason, which it writes after the status.
+         *
+         * @since 3.7.4
+         *
+         * @param string $old_status The previous order status.
+         * @param string $new_status The new order status.
+         * @param int    $order_id   The order ID.
+         * @return void
+         */
+        public function schedule_order_on_hold_email(
+            $old_status = '',
+            // NOSONAR Unused, but the hook passes it first.
+            $new_status = '',
+            $order_id = 0
+        )
+        {
+        }
+        /**
+         * Schedules the Order On Hold email when a dispute is recorded.
+         *
+         * Covers an order already on hold, whose status does not change, so the transition listener never runs.
+         *
+         * @since 3.7.4
+         *
+         * @param int $order_id The order ID.
+         * @return void
+         */
+        public function schedule_disputed_order_email($order_id)
         {
         }
         /**
@@ -47555,7 +48374,7 @@ namespace EDD\Emails\Types {
          *
          * This handles setting all aspects of the email for sending.
          *
-         * @var Base
+         * @var \EDD\Emails\Base
          * @since 3.2.0
          */
         protected $processor;
@@ -47717,7 +48536,7 @@ namespace EDD\Emails\Types {
          * Get the processing class EDD\Emails\Base.
          *
          * @since 3.2.0
-         * @return Base
+         * @return \EDD\Emails\Base
          */
         protected function processor()
         {
@@ -47896,6 +48715,98 @@ namespace EDD\Emails\Types {
          * @return int|false
          */
         protected function get_email_object_id()
+        {
+        }
+    }
+    // @codeCoverageIgnore
+    /**
+     * Base for emails that alert the store about one order, without the customer's download links.
+     *
+     * @since 3.7.4
+     */
+    abstract class AdminOrderAlert extends \EDD\Emails\Types\Email
+    {
+        /**
+         * The email context.
+         *
+         * @since 3.7.4
+         * @var string
+         */
+        protected $context = 'order';
+        /**
+         * The email recipient type.
+         *
+         * @since 3.7.4
+         * @var string
+         */
+        protected $recipient_type = 'admin';
+        /**
+         * The order object.
+         *
+         * @since 3.7.4
+         * @var \EDD\Orders\Order
+         */
+        protected $order;
+        /**
+         * The order ID.
+         *
+         * @since 3.7.4
+         * @var int
+         */
+        protected $order_id;
+        /**
+         * Constructor.
+         *
+         * @since 3.7.4
+         *
+         * @param \EDD\Orders\Order $order The order object.
+         */
+        public function __construct($order)
+        {
+        }
+        /**
+         * Set the raw email body content.
+         *
+         * @since 3.7.4
+         * @return void
+         */
+        protected function set_email_body_content()
+        {
+        }
+        /**
+         * Set the email to address.
+         *
+         * @since 3.7.4
+         * @return void
+         */
+        protected function set_to_email()
+        {
+        }
+        /**
+         * Set the email subject.
+         *
+         * @since 3.7.4
+         * @return void
+         */
+        protected function set_subject()
+        {
+        }
+        /**
+         * Set the heading on the email.
+         *
+         * @since 3.7.4
+         * @return void
+         */
+        protected function set_heading()
+        {
+        }
+        /**
+         * Set the email message.
+         *
+         * @since 3.7.4
+         * @return void
+         */
+        protected function set_message()
         {
         }
     }
@@ -48503,6 +49414,32 @@ namespace EDD\Emails\Types {
     }
     // @codeCoverageIgnore
     /**
+     * Order On Hold email, sent to the store.
+     *
+     * @since 3.7.4
+     */
+    class OrderOnHold extends \EDD\Emails\Types\AdminOrderAlert
+    {
+        /**
+         * The email ID.
+         *
+         * @since 3.7.4
+         * @var string
+         */
+        protected $id = 'order_on_hold';
+        /**
+         * Whether the email should be sent.
+         *
+         * @since 3.7.4
+         *
+         * @return bool
+         */
+        protected function should_send()
+        {
+        }
+    }
+    // @codeCoverageIgnore
+    /**
      * The OrderReceipt email class.
      *
      * This is sent to customers as their 'purchase confirmation'.
@@ -48772,10 +49709,11 @@ namespace EDD\Emails\Types {
      * Class StripeEarlyFraudWarning
      *
      * @since 3.3.0
+     * @since 3.7.4 Extends AdminOrderAlert.
      * @package EDD
      * @subpackage Emails
      */
-    class StripeEarlyFraudWarning extends \EDD\Emails\Types\Email
+    class StripeEarlyFraudWarning extends \EDD\Emails\Types\AdminOrderAlert
     {
         /**
          * The email ID.
@@ -48784,92 +49722,6 @@ namespace EDD\Emails\Types {
          * @since 3.3.0
          */
         protected $id = 'stripe_early_fraud_warning';
-        /**
-         * The email context.
-         *
-         * @var string
-         * @since 3.3.0
-         */
-        protected $context = 'order';
-        /**
-         * The email recipient type.
-         *
-         * @var string
-         * @since 3.3.0
-         */
-        protected $recipient_type = 'admin';
-        /**
-         * The order object.
-         *
-         * @var EDD\Orders\Order
-         * @since 3.3.0
-         */
-        protected $order;
-        /**
-         * The order ID.
-         *
-         * @var int
-         * @since 3.3.0
-         */
-        protected $order_id;
-        /**
-         * AdminOrderNotice constructor.
-         *
-         * @since 3.3.0
-         *
-         * @param \EDD_Order $order The order object.
-         */
-        public function __construct($order)
-        {
-        }
-        /**
-         * Set the raw email body content.
-         *
-         * This will add the email content to the `raw_body_content` property. It has not yet had
-         * the tag replacements executed.
-         *
-         * @since 3.3.0
-         * @return void
-         */
-        protected function set_email_body_content()
-        {
-        }
-        /**
-         * Set the email to address.
-         *
-         * @since 3.3.0
-         * @return void
-         */
-        protected function set_to_email()
-        {
-        }
-        /**
-         * Set the email subject.
-         *
-         * @since 3.3.0
-         * @return void
-         */
-        protected function set_subject()
-        {
-        }
-        /**
-         * Set the heading on the email.
-         *
-         * @since 3.3.0
-         * @return void
-         */
-        protected function set_heading()
-        {
-        }
-        /**
-         * Set the email message.
-         *
-         * @since 3.3.0
-         * @return void
-         */
-        protected function set_message()
-        {
-        }
     }
     // @codeCoverageIgnore
     /**
@@ -51676,6 +52528,42 @@ namespace EDD\Forms\User {
 namespace EDD\Gateways {
     // @codeCoverageIgnore
     /**
+     * Compares an amount a gateway reports with the order it belongs to.
+     *
+     * @since 3.7.4
+     */
+    class Amount
+    {
+        /**
+         * Whether an amount reported by a gateway, paid or refunded, covers the order total.
+         *
+         * Both values are compared at the order currency's precision.
+         *
+         * @since 3.7.4
+         *
+         * @param \EDD\Orders\Order $order  The order.
+         * @param float             $amount The amount the gateway reported.
+         * @return bool
+         */
+        public static function covers_order_total(\EDD\Orders\Order $order, float $amount): bool
+        {
+        }
+        /**
+         * Whether an amount reported by a gateway is in the order's currency and covers the order total.
+         *
+         * @since 3.7.4
+         *
+         * @param \EDD\Orders\Order $order    The order.
+         * @param float             $amount   The amount the gateway reported.
+         * @param string            $currency The currency code the gateway reported.
+         * @return bool
+         */
+        public static function covers_order(\EDD\Orders\Order $order, float $amount, string $currency): bool
+        {
+        }
+    }
+    // @codeCoverageIgnore
+    /**
      * Abstract class for registered gateways.
      *
      * @since 3.3.9
@@ -51742,6 +52630,43 @@ namespace EDD\Gateways {
         {
         }
     }
+    // @codeCoverageIgnore
+    /**
+     * Creates and verifies the nonce checkout hands to a gateway with its purchase data.
+     *
+     * @since 3.7.4
+     */
+    class Nonce
+    {
+        /**
+         * The nonce action.
+         *
+         * @since 3.7.4
+         * @var string
+         */
+        const ACTION = 'edd-gateway';
+        /**
+         * Creates the nonce for the purchase data checkout sends to a gateway.
+         *
+         * @since 3.7.4
+         *
+         * @return string
+         */
+        public static function create(): string
+        {
+        }
+        /**
+         * Whether purchase data carries a valid gateway nonce.
+         *
+         * @since 3.7.4
+         *
+         * @param array $purchase_data The purchase data handed to the gateway.
+         * @return bool
+         */
+        public static function verify($purchase_data): bool
+        {
+        }
+    }
 }
 namespace EDD\Gateways\PayPal {
     /**
@@ -51768,7 +52693,7 @@ namespace EDD\Gateways\PayPal {
          * @param array  $credentials Optional. Credentials to use for the connection. If omitted, saved store
          *                            credentials are used.
          *
-         * @throws Authentication_Exception
+         * @throws \EDD\Gateways\PayPal\Exceptions\Authentication_Exception
          */
         public function __construct($mode = '', $credentials = array())
         {
@@ -51798,7 +52723,7 @@ namespace EDD\Gateways\PayPal {
          * }
          *
          * @since 2.11
-         * @throws Authentication_Exception
+         * @throws \EDD\Gateways\PayPal\Exceptions\Authentication_Exception
          */
         public function set_credentials($creds)
         {
@@ -51809,7 +52734,7 @@ namespace EDD\Gateways\PayPal {
          *
          * @since 2.11
          * @return Token
-         * @throws API_Exception
+         * @throws \EDD\Gateways\PayPal\Exceptions\API_Exception
          */
         public function get_access_token()
         {
@@ -51824,7 +52749,7 @@ namespace EDD\Gateways\PayPal {
          *
          * @since 2.11
          * @return mixed
-         * @throws API_Exception
+         * @throws \EDD\Gateways\PayPal\Exceptions\API_Exception
          */
         public function make_request($endpoint, $body = array(), $headers = array(), $method = 'POST')
         {
@@ -52389,8 +53314,8 @@ namespace EDD\Gateways\PayPal {
          * Note: This does NOT determine actual "ready to accept payments" status, it just
          * verifies that we have all the information we need to determine that.
          *
-         * @throws MissingMerchantDetails
-         * @throws InvalidMerchantDetails
+         * @throws \EDD\Gateways\PayPal\Exceptions\MissingMerchantDetails
+         * @throws \EDD\Gateways\PayPal\Exceptions\InvalidMerchantDetails
          */
         public function validate()
         {
@@ -52511,6 +53436,19 @@ namespace EDD\Gateways\PayPal {
          * @return bool
          */
         public static function default_state(string $method): bool
+        {
+        }
+        /**
+         * Returns whether the card fields or Fastlane can take a payment.
+         *
+         * Returns false for any method not listed in `CAPABILITY_REQUIRED`.
+         *
+         * @since 3.7.4
+         *
+         * @param string $slug Method slug.
+         * @return bool
+         */
+        public static function is_capability_method_active(string $slug): bool
         {
         }
         /**
@@ -53582,7 +54520,7 @@ namespace EDD\Gateways\PayPal {
          *
          * @param string     $label   The default gateway label.
          * @param string     $gateway The gateway ID.
-         * @param Order|null $order   The order object.
+         * @param \EDD\Orders\Order|null $order   The order object.
          * @return string
          */
         public function payment_source_checkout_label($label, $gateway, $order = null)
@@ -53597,7 +54535,7 @@ namespace EDD\Gateways\PayPal {
          *
          * @since 3.6.9
          *
-         * @param Order $order The order being displayed.
+         * @param \EDD\Orders\Order $order The order being displayed.
          * @return void
          */
         public function render_payer_email_block_receipt($order)
@@ -53608,7 +54546,7 @@ namespace EDD\Gateways\PayPal {
          *
          * @since 3.6.9
          *
-         * @param Order $order            The order being displayed.
+         * @param \EDD\Orders\Order $order            The order being displayed.
          * @param array $edd_receipt_args [edd_receipt] shortcode arguments.
          * @return void
          */
@@ -53684,8 +54622,8 @@ namespace EDD\Gateways\PayPal {
          *
          * @since 3.6.9
          *
-         * @param Order      $order         The original order being refunded.
-         * @param Order|null $refund_object Optional. The EDD refund order, when one already exists.
+         * @param \EDD\Orders\Order      $order         The original order being refunded.
+         * @param \EDD\Orders\Order|null $refund_object Optional. The EDD refund order, when one already exists.
          * @return array|false The refund response on success, false if the order has no transaction ID.
          */
         public static function refund_order(\EDD\Orders\Order $order, ?\EDD\Orders\Order $refund_object = null)
@@ -54120,6 +55058,49 @@ namespace EDD\Gateways\PayPal\V3\ApplePay {
     }
 }
 namespace EDD\Gateways\PayPal\V3 {
+    /**
+     * Compares what a PayPal capture took with the order it settles.
+     *
+     * @since 3.7.4
+     */
+    class CaptureAmount
+    {
+        /**
+         * Whether a capture took at least the order's total, in the order's currency.
+         *
+         * @since 3.7.4
+         *
+         * @param \EDD\Orders\Order $order  The order the capture settles.
+         * @param array|object|null $amount The capture's `amount`, with `value` and `currency_code`.
+         * @return bool
+         */
+        public static function covers($order, $amount): bool
+        {
+        }
+        /**
+         * Gets the message shown to the buyer when a capture did not cover the order.
+         *
+         * @since 3.7.4
+         *
+         * @return string
+         */
+        public static function get_unconfirmed_message(): string
+        {
+        }
+        /**
+         * Notes a capture that did not cover its order, which stays processing for the store owner to refund.
+         *
+         * @since 3.7.4
+         *
+         * @param \EDD\Orders\Order $order          The order.
+         * @param string            $transaction_id The PayPal capture ID.
+         * @param array|object|null $amount         The capture's `amount`, with `value` and `currency_code`.
+         * @return void
+         */
+        public static function note_shortfall($order, $transaction_id, $amount)
+        {
+        }
+    }
     // @codeCoverageIgnore
     /**
      * CaptureStatus class.
@@ -54179,7 +55160,7 @@ namespace EDD\Gateways\PayPal\V3 {
          * @since 3.6.9
          *
          * @param string $endpoint The API endpoint path (e.g., '/v3/paypal/orders/123').
-         * @return array|WP_Error The decoded response body, or WP_Error on failure.
+         * @return array|\WP_Error The decoded response body, or WP_Error on failure.
          */
         public function get($endpoint)
         {
@@ -54195,7 +55176,7 @@ namespace EDD\Gateways\PayPal\V3 {
          *                                provided, it is sent instead of a random per-request
          *                                key so the proxy can collapse a re-fired charge onto
          *                                the original result instead of charging twice.
-         * @return array|WP_Error The decoded response body, or WP_Error on failure.
+         * @return array|\WP_Error The decoded response body, or WP_Error on failure.
          */
         public function post($endpoint, $body = array(), $idempotency_key = '')
         {
@@ -54207,7 +55188,7 @@ namespace EDD\Gateways\PayPal\V3 {
          *
          * @param string $endpoint The API endpoint path.
          * @param array  $body     Optional. The request body data.
-         * @return array|WP_Error The decoded response body, or WP_Error on failure.
+         * @return array|\WP_Error The decoded response body, or WP_Error on failure.
          */
         public function delete($endpoint, $body = array())
         {
@@ -54222,7 +55203,7 @@ namespace EDD\Gateways\PayPal\V3 {
          * @param array  $body            Optional. The request body for POST requests.
          * @param string $idempotency_key Optional. A deterministic idempotency key for mutating
          *                                requests. Defaults to a random per-request key.
-         * @return array|WP_Error The decoded response body, or WP_Error on failure.
+         * @return array|\WP_Error The decoded response body, or WP_Error on failure.
          */
         public function make_request($method, $endpoint, $body = array(), $idempotency_key = '')
         {
@@ -54235,7 +55216,7 @@ namespace EDD\Gateways\PayPal\V3 {
          * @since 3.6.9
          *
          * @param array $body The registration request body.
-         * @return array|WP_Error The decoded response body.
+         * @return array|\WP_Error The decoded response body.
          */
         public function register_store($body)
         {
@@ -55192,7 +56173,7 @@ namespace EDD\Gateways\PayPal\V3 {
          *
          * @param int    $customer_id EDD customer ID.
          * @param string $gateway     Gateway identifier. Default 'paypal'.
-         * @return PaymentToken[] Array of payment tokens.
+         * @return \EDD\Database\Rows\PaymentToken[] Array of payment tokens.
          */
         public static function get_tokens_for_customer($customer_id, $gateway = 'paypal')
         {
@@ -55203,7 +56184,7 @@ namespace EDD\Gateways\PayPal\V3 {
          * @since 3.6.9
          *
          * @param string $token_id The gateway token ID.
-         * @return PaymentToken|false The token object or false.
+         * @return \EDD\Database\Rows\PaymentToken|false The token object or false.
          */
         public static function get_token_by_token_id($token_id)
         {
@@ -55303,7 +56284,7 @@ namespace EDD\Gateways\PayPal\Webhooks\Events {
          *
          * @since 3.0
          *
-         * @return Order
+         * @return \EDD\Orders\Order
          * @throws \Exception
          */
         protected function get_order_from_capture()
@@ -55316,7 +56297,7 @@ namespace EDD\Gateways\PayPal\Webhooks\Events {
          *
          * @since 3.0
          *
-         * @return Order
+         * @return \EDD\Orders\Order
          * @throws \Exception
          */
         protected function get_order_from_capture_object($resource)
@@ -55327,9 +56308,9 @@ namespace EDD\Gateways\PayPal\Webhooks\Events {
          *
          * @since      3.0
          *
-         * @return Order
-         * @throws API_Exception
-         * @throws Authentication_Exception
+         * @return \EDD\Orders\Order
+         * @throws \EDD\Gateways\PayPal\Exceptions\API_Exception
+         * @throws \EDD\Gateways\PayPal\Exceptions\Authentication_Exception
          * @throws \Exception
          */
         protected function get_order_from_refund()
@@ -55371,15 +56352,14 @@ namespace EDD\Gateways\PayPal\Webhooks\Events {
          * @see        Webhook_Event::get_order_from_refund
          *
          * @return \EDD_Payment
-         * @throws API_Exception
-         * @throws Authentication_Exception
+         * @throws \EDD\Gateways\PayPal\Exceptions\API_Exception
+         * @throws \EDD\Gateways\PayPal\Exceptions\Authentication_Exception
          * @throws \Exception
          */
         protected function get_payment_from_refund()
         {
         }
     }
-    // @codeCoverageIgnore
     class Customer_Dispute_Created extends \EDD\Gateways\PayPal\Webhooks\Events\Webhook_Event
     {
         /**
@@ -55398,11 +56378,12 @@ namespace EDD\Gateways\PayPal\Webhooks\Events {
         /**
          * Processes the event.
          *
-         * @throws API_Exception
-         * @throws Authentication_Exception
+         * @throws \EDD\Gateways\PayPal\Exceptions\API_Exception
+         * @throws \EDD\Gateways\PayPal\Exceptions\Authentication_Exception
          * @throws \Exception
          *
          * @since 2.11
+         * @since 3.7.4 Compares the captured amount at the order currency's precision.
          */
         protected function process_event()
         {
@@ -55427,8 +56408,8 @@ namespace EDD\Gateways\PayPal\Webhooks\Events {
         /**
          * Processes the event.
          *
-         * @throws API_Exception
-         * @throws Authentication_Exception
+         * @throws \EDD\Gateways\PayPal\Exceptions\API_Exception
+         * @throws \EDD\Gateways\PayPal\Exceptions\Authentication_Exception
          * @throws \Exception
          *
          * @since 2.11
@@ -55539,7 +56520,7 @@ namespace EDD\Gateways\PayPal\Webhooks {
          *
          * @since 2.11
          * @return true
-         * @throws API_Exception
+         * @throws \EDD\Gateways\PayPal\Exceptions\API_Exception
          * @throws \InvalidArgumentException
          */
         public function verify_signature()
@@ -55552,7 +56533,7 @@ namespace EDD\Gateways\PayPal\Webhooks {
          *
          * @since 2.11
          * @return true
-         * @throws API_Exception
+         * @throws \EDD\Gateways\PayPal\Exceptions\API_Exception
          * @throws \InvalidArgumentException
          */
         public static function validate_from_request($event)
@@ -56008,13 +56989,13 @@ namespace EDD\Gateways\Square\Checkout\Transactions {
         /**
          * The Square Order request.
          *
-         * @var CreateOrderRequest
+         * @var \EDD\Vendor\Square\Orders\Requests\CreateOrderRequest
          */
         protected $order_request;
         /**
          * The Square response.
          *
-         * @var ApiResponse
+         * @var \EDD\Vendor\Square\ApiResponse
          */
         protected $order_response;
         /**
@@ -56026,7 +57007,7 @@ namespace EDD\Gateways\Square\Checkout\Transactions {
         /**
          * The Square Payment response.
          *
-         * @var ApiResponse
+         * @var \EDD\Vendor\Square\ApiResponse
          */
         protected $payment_response;
         /**
@@ -56038,25 +57019,25 @@ namespace EDD\Gateways\Square\Checkout\Transactions {
         /**
          * The Square Update Order response.
          *
-         * @var ApiResponse
+         * @var \EDD\Vendor\Square\ApiResponse
          */
         protected $update_order_response;
         /**
          * Last API call exception.
          *
-         * @var ApiException
+         * @var \EDD\Vendor\Square\ApiException
          */
         protected $exception;
         /**
          * The Square order.
          *
-         * @var Order
+         * @var \EDD\Vendor\Square\Models\Order
          */
         protected $order;
         /**
          * The Square payment.
          *
-         * @var Payment
+         * @var \EDD\Vendor\Square\Models\Payment
          */
         protected $payment;
         /**
@@ -56475,7 +57456,7 @@ namespace EDD\Gateways\Square\Helpers {
          *
          * @param array $address The address to format from EDD.
          *
-         * @return SquareAddress The address object.
+         * @return \EDD\Vendor\Square\Models\Address The address object.
          */
         public static function build_address_object($address)
         {
@@ -56533,7 +57514,7 @@ namespace EDD\Gateways\Square\Helpers {
          * @param bool        $elevated Whether to use the elevated client.
          * @param string|null $token The token.
          *
-         * @return SquareClient The Square client.
+         * @return \EDD\Vendor\Square\SquareClient The Square client.
          */
         public static function client($elevated = false, $token = null): \EDD\Vendor\Square\SquareClient
         {
@@ -56777,7 +57758,7 @@ namespace EDD\Gateways\Square\Helpers {
          * @param array $purchase_data The purchase data.
          * @param array $args The arguments. Additional data for the order.
          *
-         * @return CreateOrderRequest
+         * @return \EDD\Vendor\Square\Models\CreateOrderRequest
          */
         public static function build_order_request($purchase_data, $args)
         {
@@ -56788,7 +57769,7 @@ namespace EDD\Gateways\Square\Helpers {
          * @since 3.4.0
          * @param string $order_id The order ID.
          *
-         * @return SquareOrder|\Exception
+         * @return \EDD\Vendor\Square\Models\Order|\Exception
          * @throws \Exception Throws an exception if there is an error.
          */
         public static function get_order($order_id)
@@ -56798,10 +57779,10 @@ namespace EDD\Gateways\Square\Helpers {
          * Update an order.
          *
          * @since 3.4.0
-         * @param SquareOrder $order The order.
+         * @param \EDD\Vendor\Square\Models\Order $order The order.
          * @param array       $args  The arguments.
          *
-         * @return SquareOrder|\Exception
+         * @return \EDD\Vendor\Square\Models\Order|\Exception
          * @throws \Exception Throws an exception if there is an error.
          */
         public static function update_order($order, $args)
@@ -56811,7 +57792,7 @@ namespace EDD\Gateways\Square\Helpers {
          * Create an order.
          *
          * @since 3.4.0
-         * @param CreateOrderRequest $request The request.
+         * @param \EDD\Vendor\Square\Models\CreateOrderRequest $request The request.
          *
          * @return Order|\Exception
          * @throws \Exception Throws an exception if there is an error.
@@ -56834,7 +57815,7 @@ namespace EDD\Gateways\Square\Helpers {
          * @param array $purchase_data The purchase data.
          * @param array $args The arguments. Additional data for the payment.
          *
-         * @return CreatePaymentRequest
+         * @return \EDD\Vendor\Square\Models\CreatePaymentRequest
          * @throws \Exception If there is an error building the payment request.
          */
         public static function build_payment_request($purchase_data, $args, $order)
@@ -56845,11 +57826,11 @@ namespace EDD\Gateways\Square\Helpers {
          *
          * @since 3.4.0
          * @since 3.7.2 Throws PaymentDeclined when Square answers with an error.
-         * @param CreatePaymentRequest $request The request.
-         * @param SquareOrder          $order The order.
+         * @param \EDD\Vendor\Square\Models\CreatePaymentRequest $request The request.
+         * @param \EDD\Vendor\Square\Models\Order          $order The order.
          *
-         * @return SquarePayment
-         * @throws PaymentDeclined When Square answers with an error, so no payment was taken.
+         * @return \EDD\Vendor\Square\Models\Payment
+         * @throws \EDD\Gateways\Square\Exceptions\PaymentDeclined When Square answers with an error, so no payment was taken.
          */
         public static function create_payment($request, $order)
         {
@@ -57218,7 +58199,7 @@ namespace EDD\Gateways\Square\Webhooks {
          *
          * @since 3.4.0
          * @param string              $webhook_subscription_id The webhook subscription ID.
-         * @param WebhookSubscription $subscription The subscription.
+         * @param \EDD\Vendor\Square\Models\WebhookSubscription $subscription The subscription.
          * @param string              $token The token.
          *
          * @return bool
@@ -57611,7 +58592,7 @@ namespace EDD\Gateways\Stripe\Admin\Disconnect {
          * a store connected in both has to revoke both.
          *
          * @since 3.7.3
-         * @return true|WP_Error True once Stripe no longer accepts the stored credentials.
+         * @return true|\WP_Error True once Stripe no longer accepts the stored credentials.
          */
         public function revoke()
         {
@@ -57648,7 +58629,7 @@ namespace EDD\Gateways\Stripe\Admin\Disconnect {
          *
          * @since 3.7.3
          *
-         * @param WP_Error $error   The failure to report.
+         * @param \WP_Error $error   The failure to report.
          * @param array    $outcome Optional. The modes `removed` from the store, those that `failed`, and
          *                          those removed `unconfirmed`, as lists of modes.
          * @return void
@@ -57927,12 +58908,27 @@ namespace EDD\Gateways\Stripe\Checkout {
     class Complete
     {
         /**
+         * Order statuses that completion leaves unchanged once payment was refunded or revoked.
+         *
+         * @since 3.7.4
+         * @var string[]
+         */
+        const REVERSED_STATUSES = array('partially_refunded', 'refunded', 'revoked');
+        /**
+         * Order meta recording that edds_payment_complete ran for a card elements order.
+         *
+         * @since 3.7.4
+         * @var string
+         */
+        const LEGACY_HOOK_META = '_edds_payment_complete_ran';
+        /**
          * Process the checkout completion.
          *
-         * This method is responsible for processing the checkout completion for the Stripe gateway.
-         * It performs necessary actions such as updating the order status, sending notifications, etc.
+         * Requests for one intent are serialized on a lock, so repeated or overlapping completions
+         * resolve to the one order built for it.
          *
          * @since 3.3.5
+         * @since 3.7.4 Serializes completion per intent and reuses the order already built for it.
          * @return void
          * @throws \EDD_Stripe_Gateway_Exception If an error occurs.
          */
@@ -57943,6 +58939,7 @@ namespace EDD\Gateways\Stripe\Checkout {
          * Mark the order as complete.
          *
          * @since 3.3.5
+         * @since 3.7.4 Leaves the order pending when another order already settled the intent.
          *
          * @param \EDD\Orders\Order                         $order  The EDD Order object.
          * @param \Stripe\PaymentIntent|\Stripe\SetupIntent $intent The Stripe Intent object.
@@ -57959,11 +58956,173 @@ namespace EDD\Gateways\Stripe\Checkout {
          * This method does not run the legacy complete hook.
          *
          * @since 3.3.5
+         * @since 3.7.4 Leaves the order pending when another order already settled the intent.
          * @param EDD\Orders\Order         $order  The EDD Order object.
          * @param EDD\Vendor\Stripe\Charge $charge The Stripe Charge object.
          * @return void
          */
         public static function mark_complete_from_charge($order, $charge)
+        {
+        }
+        /**
+         * Checks whether payment for the order was refunded, revoked or disputed, and logs each such order it finds.
+         *
+         * A disputed order is On Hold with a dispute ID. The hold for a discount has none, so it stays completable.
+         *
+         * @since 3.7.4
+         *
+         * @param int    $order_id The order ID.
+         * @param string $status   The order status.
+         * @return bool True when the order keeps its status.
+         */
+        public static function is_order_reversed($order_id, $status)
+        {
+        }
+        /**
+         * Whether an order in this status already took the payment for its intent, whatever the store's preapproval setting is now.
+         *
+         * @since 3.7.4
+         *
+         * @param string $status The order status.
+         * @return bool
+         */
+        public static function is_settled_status(string $status): bool
+        {
+        }
+        /**
+         * Gets how many seconds a completion request waits for another request completing the same intent.
+         *
+         * @since 3.7.4
+         * @return int
+         */
+        protected function get_lock_wait(): int
+        {
+        }
+    }
+}
+namespace EDD\Utils {
+    // @codeCoverageIgnore
+    /**
+     * A short-lived, atomic lock, so only one concurrent request can hold a given name.
+     *
+     * The lock is a row in the options table written with direct queries, not through the options
+     * API. `get_transient()` then `set_transient()` and `add_option()` alike answer "does it already
+     * exist" from a cacheable read before writing, so two concurrent requests can both believe they
+     * hold the lock. A plain `INSERT IGNORE` guarded by the options table's unique key on
+     * `option_name` can only affect a row for one of them. Reads and deletes are direct too, so the
+     * options caches can never serve a stale lock state, and they are invalidated after every write
+     * to keep other options-API readers coherent.
+     *
+     * A token inside the value is what identifies the holder, and every write that removes or replaces
+     * the row is additionally conditional on the exact value it read, so a reclaim landing partway
+     * through leaves the new holder's lock alone rather than being undone by the request it displaced.
+     *
+     * @since 3.7.4
+     */
+    class Lock
+    {
+        /**
+         * Constructor.
+         *
+         * @since 3.7.4
+         *
+         * @param string $name    Identifies what the lock guards, unique among locks.
+         * @param int    $timeout Seconds before an unreleased lock may be reclaimed.
+         */
+        public function __construct(string $name, int $timeout = 30)
+        {
+        }
+        /**
+         * Acquires the lock atomically.
+         *
+         * The expiry is stored inside the lock value so a lock left behind by a request that died
+         * without releasing it can be reclaimed without a companion option.
+         *
+         * A database fault and a contended lock both answer false, because a caller turned away has
+         * the same work to do either way: stop, and leave the lock to whoever holds it. The fault is
+         * logged rather than reported, so the two can be told apart after the fact.
+         *
+         * @since 3.7.4
+         * @return bool False when another request already holds the lock.
+         */
+        public function acquire(): bool
+        {
+        }
+        /**
+         * Pushes the expiry of a held lock out by another full timeout.
+         *
+         * Work which outlasts the timeout would otherwise have the lock reclaimed from under it, so a
+         * holder which is still making progress says so, rather than every caller having to pick a
+         * timeout covering its own worst case.
+         *
+         * A caller about to block on something slower than its own timeout passes the time that work
+         * can take, since renewing again is not possible until it returns.
+         *
+         * @since 3.7.4
+         *
+         * @param int|null $timeout Seconds to hold the lock for, defaulting to the lock's own.
+         * @return bool False when this instance no longer holds the lock.
+         */
+        public function renew(?int $timeout = null): bool
+        {
+        }
+        /**
+         * Releases the lock.
+         *
+         * The token says whether the lock is still this instance's; the value carried into the delete
+         * is what makes the removal atomic, so a reclaim landing between the two leaves the new
+         * holder's lock in place. The value is read rather than remembered from `acquire()`, because
+         * `renew()` replaces it while the same token goes on holding the lock.
+         *
+         * @since 3.7.4
+         * @return void
+         */
+        public function release(): void
+        {
+        }
+    }
+}
+namespace EDD\Gateways\Stripe\Checkout {
+    /**
+     * A short-lived, atomic lock so one Stripe intent is completed by one request at a time.
+     *
+     * @since 3.7.4
+     */
+    class CompletionLock extends \EDD\Utils\Lock
+    {
+        /**
+         * Seconds a lock is held before another request can reclaim it.
+         *
+         * @since 3.7.4
+         * @var int
+         */
+        const TIMEOUT = 60;
+        /**
+         * Default seconds a turned-away request waits for the lock.
+         *
+         * @since 3.7.4
+         * @var int
+         */
+        const WAIT = 25;
+        /**
+         * Constructor.
+         *
+         * @since 3.7.4
+         *
+         * @param string $intent_id The Stripe intent ID the lock guards.
+         */
+        public function __construct(string $intent_id)
+        {
+        }
+        /**
+         * Tries to acquire the lock, retrying until it is free or the time is up.
+         *
+         * @since 3.7.4
+         *
+         * @param int $seconds Seconds to keep trying; 0 makes a single attempt.
+         * @return bool False when another request still holds the lock after the wait.
+         */
+        public function acquire_within(int $seconds): bool
         {
         }
     }
@@ -58014,7 +59173,6 @@ namespace EDD\Gateways\Stripe\Checkout\Traits {
     }
 }
 namespace EDD\Gateways\Stripe\Checkout {
-    // @codeCoverageIgnore
     /**
      * Represents a form for processing Stripe checkout in Easy Digital Downloads Pro.
      */
@@ -58088,6 +59246,35 @@ namespace EDD\Gateways\Stripe\Checkout {
         public static function add_payment_method($order_id, $payment_method_details)
         {
         }
+        /**
+         * Gets the order already built for an intent.
+         *
+         * The local lookup reads the meta table directly: it decides whether to build an order, so a
+         * cached answer from before another request wrote the meta must never be used.
+         *
+         * @since 3.7.4
+         *
+         * @param \Stripe\PaymentIntent|\Stripe\SetupIntent $intent The Stripe Intent object.
+         * @return \EDD\Orders\Order|null The order, or null when none exists for the intent.
+         */
+        public static function get_for_intent($intent): ?\EDD\Orders\Order
+        {
+        }
+        /**
+         * Gets another order that already settled an intent.
+         *
+         * An order settles an intent when its status counts toward gross sales, or it is preapproved.
+         *
+         * @since 3.7.4
+         *
+         * @param string $intent_id        The Stripe Intent ID.
+         * @param int    $created          The earliest creation time of the intent or its orders, as a Unix timestamp.
+         * @param int    $exclude_order_id The order to leave out of the lookup.
+         * @return \EDD\Orders\Order|null The settled order, or null when none exists.
+         */
+        public static function get_settled_order_for_intent(string $intent_id, int $created, int $exclude_order_id): ?\EDD\Orders\Order
+        {
+        }
     }
     /**
      * Recurring class.
@@ -58110,6 +59297,21 @@ namespace EDD\Gateways\Stripe\Checkout {
          * @param \EDD\Orders\Order $order The order object.
          */
         public static function activate_subscriptions($order)
+        {
+        }
+        /**
+         * Determine whether the purchase is made of free trials, which Recurring charges nothing for at checkout.
+         *
+         * True only when every item with a price is a free trial the buyer can take. Eligibility
+         * must match EDD_Recurring_Gateway::maybe_update_subscription_for_trial(), and the buyer
+         * EDD_Recurring_Gateway::setup_customer_subscriber().
+         *
+         * @since 3.7.4
+         *
+         * @param array $purchase_data The purchase data the order is built from.
+         * @return bool
+         */
+        public static function is_free_trial_purchase($purchase_data): bool
         {
         }
     }
@@ -58163,6 +59365,37 @@ namespace EDD\Gateways\Stripe\Checkout {
         {
         }
         /**
+         * Validate that a SetupIntent only builds an order for a purchase charged later.
+         *
+         * A SetupIntent takes no payment, so it may build an order only for a purchase made of
+         * Recurring free trials, or a preapproved payment.
+         *
+         * @since 3.7.4
+         *
+         * @param \Stripe\PaymentIntent|\Stripe\SetupIntent $intent        The Stripe Intent object.
+         * @param array                                     $purchase_data The purchase data the order is built from.
+         * @return void
+         * @throws \EDD_Stripe_Gateway_Exception If a SetupIntent is given for a purchase charged at checkout.
+         */
+        public static function setup_intent_purchase($intent, $purchase_data)
+        {
+        }
+        /**
+         * Validate that a SetupIntent only builds a card elements order for a preapproved payment.
+         *
+         * Card elements charges a free trial with a PaymentIntent, so preapproval is the only
+         * purchase it sets up rather than charges.
+         *
+         * @since 3.7.4
+         *
+         * @param \Stripe\PaymentIntent|\Stripe\SetupIntent $intent The Stripe Intent object.
+         * @return void
+         * @throws \EDD_Stripe_Gateway_Exception If a SetupIntent is given without preapproval.
+         */
+        public static function setup_intent_preapproval($intent)
+        {
+        }
+        /**
          * Validate that a charge amount matches the expected price.
          *
          * @since 3.6.6
@@ -58176,6 +59409,19 @@ namespace EDD\Gateways\Stripe\Checkout {
         {
         }
         /**
+         * Validate that no order other than the given one has settled the intent.
+         *
+         * @since 3.7.4
+         *
+         * @param \Stripe\PaymentIntent|\Stripe\SetupIntent $intent   The Stripe Intent object.
+         * @param int                                       $order_id The order the intent is for; 0 when none exists yet.
+         * @return void
+         * @throws \EDD_Stripe_Gateway_Exception If another order has settled the intent.
+         */
+        public static function intent_unsettled($intent, int $order_id = 0)
+        {
+        }
+        /**
          * Get the expected price for validation.
          *
          * Prefers the live order total. Falls back to the creation-time intent metadata
@@ -58183,11 +59429,13 @@ namespace EDD\Gateways\Stripe\Checkout {
          * order after the intent has already been created.
          *
          * @since 3.7.1
+         * @since 3.7.4 Accepts the order already resolved for the intent.
          *
          * @param \Stripe\PaymentIntent|\Stripe\SetupIntent $intent The Stripe Intent object.
+         * @param \EDD\Orders\Order|null                    $order  The order resolved for the intent, if any.
          * @return float The expected price.
          */
-        public static function get_expected_price($intent): float
+        public static function get_expected_price($intent, $order = null): float
         {
         }
         /**
@@ -58254,6 +59502,41 @@ namespace EDD\Gateways\Stripe {
         }
     }
     /**
+     * Resolves which Stripe elements a request uses: card elements or Payment Elements.
+     *
+     * @since 3.7.4
+     */
+    class ElementsMode
+    {
+        /**
+         * Gets the elements mode for the current request.
+         *
+         * On the legacy update form's page view, also turns off split payment fields.
+         *
+         * @since 3.7.4
+         *
+         * @return string `card-elements` or `payment-elements`.
+         */
+        public static function get(): string
+        {
+        }
+    }
+}
+namespace EDD\Gateways\Stripe\Exceptions {
+    // @codeCoverageIgnore
+    /**
+     * Thrown when another request still holds the completion of an intent and its order is not settled yet.
+     *
+     * Never extend \EDD_Stripe_Gateway_Exception: that would count the request toward the card error limit.
+     *
+     * @since 3.7.4
+     */
+    class CompletionInProgress extends \Exception
+    {
+    }
+}
+namespace EDD\Gateways\Stripe {
+    /**
      * Stripe gateway.
      *
      * @since 3.3.9
@@ -58314,6 +59597,17 @@ namespace EDD\Gateways\Stripe {
          * @return \EDD\Vendors\Stripe\PaymentIntent|\EDD\Vendors\Stripe\SetupIntent|false
          */
         public static function get(string $intent_id, $args = array())
+        {
+        }
+        /**
+         * Whether an intent ID belongs to a SetupIntent.
+         *
+         * @since 3.7.4
+         *
+         * @param string $intent_id The Stripe Intent ID.
+         * @return bool
+         */
+        public static function is_setup_intent(string $intent_id): bool
         {
         }
     }
@@ -60593,7 +61887,7 @@ namespace EDD\Gateways\Stripe\Webhooks\Events {
          * Process the event.
          *
          * @since 3.3.0
-         * @throws EDD_Exception When the PaymentIntent cannot be retrieved.
+         * @throws \EDD_Exception When the PaymentIntent cannot be retrieved.
          *
          * @return void
          */
@@ -61781,6 +63075,394 @@ namespace EDD\Integrations {
         }
     }
 }
+namespace EDD\Invoices\Admin {
+    /**
+     * Adds the PDF receipt setting to the order receipt email editor.
+     *
+     * Lite only. In Pro, EDD\Pro\Invoices\Admin\Settings renders the same setting with invoice wording.
+     *
+     * @since 3.7.4
+     */
+    class Settings implements \EDD\EventManagement\SubscriberInterface
+    {
+        /**
+         * Returns the events this subscriber listens to.
+         *
+         * @since 3.7.4
+         *
+         * @return array
+         */
+        public static function get_subscribed_events(): array
+        {
+        }
+        /**
+         * Renders the PDF checkbox in the order receipt email editor.
+         *
+         * The setting is shared with Pro, so it is honored if a site upgrades.
+         *
+         * @since 3.7.4
+         * @param \EDD\Emails\Templates\EmailTemplate $email The email template.
+         * @return void
+         */
+        public function render_pdf_field($email)
+        {
+        }
+        /**
+         * Saves the PDF receipt setting when the order receipt email is saved.
+         *
+         * Runs at priority 5 so the option is written before EDD\Admin\Emails\Manager
+         * (priority 10) performs its nonce check and redirects.
+         *
+         * @since 3.7.4
+         *
+         * @param array $data The posted form data.
+         * @return void
+         */
+        public function save_pdf_setting($data)
+        {
+        }
+        /**
+         * Gets the editor events for the PDF setting.
+         *
+         * @since 3.7.4
+         *
+         * @return array
+         */
+        protected static function get_editor_events(): array
+        {
+        }
+        /**
+         * Gets the label for the setting row.
+         *
+         * @since 3.7.4
+         *
+         * @return string
+         */
+        protected function get_field_label(): string
+        {
+        }
+        /**
+         * Gets the label shown beside the toggle.
+         *
+         * @since 3.7.4
+         *
+         * @return string
+         */
+        protected function get_toggle_label(): string
+        {
+        }
+        /**
+         * Renders the description below the toggle.
+         *
+         * @since 3.7.4
+         *
+         * @return void
+         */
+        protected function render_description()
+        {
+        }
+    }
+}
+namespace EDD\Invoices {
+    // @codeCoverageIgnore
+    /**
+     * Decides which orders get an invoice, in Lite and Pro alike.
+     *
+     * @since 3.7.4
+     */
+    class Order
+    {
+        /**
+         * Whether an invoice can be generated for an order.
+         *
+         * @since 3.7.4
+         *
+         * @param int $order_id The order ID.
+         * @return bool
+         */
+        public static function has_invoice($order_id): bool
+        {
+        }
+        /**
+         * Gets the order statuses that support invoice generation.
+         *
+         * @since 3.7.4
+         *
+         * @return array
+         */
+        public static function get_invoiceable_statuses()
+        {
+        }
+    }
+}
+namespace EDD\Invoices\PDF {
+    /**
+     * Handles attaching a basic PDF receipt to the order receipt email.
+     *
+     * Lite only. In Pro, EDD\Pro\Invoices\PDF\EmailAttachment handles PDF attachments instead.
+     *
+     * @since 3.7.4
+     */
+    class EmailAttachment implements \EDD\EventManagement\SubscriberInterface
+    {
+        /**
+         * Paths to generated PDF files that need cleanup after send.
+         *
+         * @since 3.7.4
+         * @var array
+         */
+        protected $pending_cleanup = array();
+        /**
+         * Returns the events this subscriber listens to.
+         *
+         * @since 3.7.4
+         *
+         * @return array
+         */
+        public static function get_subscribed_events()
+        {
+        }
+        /**
+         * Attach a PDF receipt to the order receipt email.
+         *
+         * @since 3.7.4
+         *
+         * @param array     $attachments Current email attachments.
+         * @param string    $email_id    The email ID.
+         * @param string    $context     The email context.
+         * @param int|false $object_id   The email object ID.
+         * @return array
+         */
+        public function attach_invoice_pdf($attachments, $email_id = '', $context = '', $object_id = false)
+        {
+        }
+        /**
+         * Clean up generated PDF files after the email has been sent.
+         *
+         * @since 3.7.4
+         *
+         * @return void
+         */
+        public function cleanup_pdf_files()
+        {
+        }
+        /**
+         * Gets the email IDs that should receive invoice attachments.
+         *
+         * @since 3.7.4
+         *
+         * @return array
+         */
+        protected function get_attachable_email_ids(): array
+        {
+        }
+        /**
+         * Gets the generator that renders the attached PDF.
+         *
+         * @since 3.7.4
+         *
+         * @param \EDD\Orders\Order $order The order object.
+         * @return Generator
+         */
+        protected function get_generator($order)
+        {
+        }
+        /**
+         * Gets the attachment events, or none while the setting is off.
+         *
+         * @since 3.7.4
+         *
+         * @return array
+         */
+        protected static function get_attachment_events()
+        {
+        }
+        /**
+         * Gets the file name the customer sees on the attached PDF.
+         *
+         * @since 3.7.4
+         *
+         * @param \EDD\Orders\Order $order The order object.
+         * @return string
+         */
+        protected function get_attachment_filename($order): string
+        {
+        }
+    }
+    /**
+     * Generates a basic PDF receipt for lite users.
+     *
+     * @since 3.7.4
+     */
+    class Generator
+    {
+        /**
+         * The order object.
+         *
+         * @since 3.7.4
+         * @var \EDD\Orders\Order
+         */
+        protected $order;
+        /**
+         * Constructor.
+         *
+         * @since 3.7.4
+         *
+         * @param \EDD\Orders\Order $order The order object.
+         */
+        public function __construct($order)
+        {
+        }
+        /**
+         * Generate a PDF receipt and return the file path.
+         *
+         * @since 3.7.4
+         *
+         * @return string|false File path on success, false on failure.
+         */
+        public function generate()
+        {
+        }
+        /**
+         * Render the PDF without writing it to disk.
+         *
+         * @since 3.7.4
+         *
+         * @return string|false PDF binary data, or false on failure.
+         */
+        public function get_pdf_output()
+        {
+        }
+        /**
+         * Render an HTML string to PDF binary output using dompdf.
+         *
+         * @since 3.7.4
+         *
+         * @param string $html The HTML to render.
+         * @return string|false PDF binary data, or false on failure.
+         */
+        public static function render_html_to_pdf($html)
+        {
+        }
+        /**
+         * Send a rendered PDF to the browser as a download and end the request.
+         *
+         * @since 3.7.4
+         *
+         * @param string $output   PDF binary data.
+         * @param string $filename The file name the browser saves.
+         * @return void
+         */
+        public static function stream_pdf($output, $filename)
+        {
+        }
+        /**
+         * Delete a previously generated PDF file.
+         *
+         * @since 3.7.4
+         *
+         * @param string $file_path The file path to delete.
+         * @return void
+         */
+        public static function cleanup($file_path)
+        {
+        }
+        /**
+         * Whether PDFs can be rendered with the libraries bundled in this plugin.
+         *
+         * The PDF libraries are not prefixed, so another plugin's copy can win the autoloader.
+         *
+         * @since 3.7.4
+         *
+         * @return bool
+         */
+        public static function is_available(): bool
+        {
+        }
+        /**
+         * Get the file path for the generated PDF.
+         *
+         * Uses EDD's exports directory (already protected and auto-cleaned)
+         * with a randomized filename to prevent predictable URL access.
+         *
+         * @since 3.7.4
+         *
+         * @return string|false The full file path, or false if the directory is not writable.
+         */
+        protected function get_pdf_path()
+        {
+        }
+        /**
+         * Get the dompdf options used for every render.
+         *
+         * Remote fetching stays off: anything the PDF needs is inlined before rendering.
+         * The print media type applies the invoice's print styles, such as `.hide-on-print`.
+         *
+         * @since 3.7.4
+         *
+         * @return \Dompdf\Options
+         */
+        protected static function get_options()
+        {
+        }
+        /**
+         * Get the paper size and orientation every PDF is rendered on.
+         *
+         * @since 3.7.4
+         *
+         * @return array{size: string, orientation: string}
+         */
+        protected static function get_paper(): array
+        {
+        }
+        /**
+         * Get the paper size and orientation used before filtering.
+         *
+         * @since 3.7.4
+         *
+         * @return array{size: string, orientation: string}
+         */
+        protected static function get_default_paper(): array
+        {
+        }
+        /**
+         * Creates the directory for dompdf's font metrics cache and its font list.
+         *
+         * Dompdf defaults to its own folder inside the plugin, which may not be writable
+         * and is replaced on every plugin update.
+         *
+         * @since 3.7.4
+         *
+         * @return string|false The directory path, or false if it cannot be written to.
+         */
+        protected static function prepare_font_dir()
+        {
+        }
+        /**
+         * Get one class from each PDF library the renderer depends on.
+         *
+         * @since 3.7.4
+         *
+         * @return string[]
+         */
+        protected static function get_required_classes(): array
+        {
+        }
+        /**
+         * Build the HTML for the receipt PDF.
+         *
+         * Uses static inline CSS only — no CSS variables, no external stylesheets —
+         * to ensure reliable rendering in dompdf.
+         *
+         * @since 3.7.4
+         *
+         * @return string Complete HTML document.
+         */
+        protected function get_html()
+        {
+        }
+    }
+}
 namespace EDD\Licensing {
     // @codeCoverageIgnore
     /**
@@ -62506,6 +64188,73 @@ namespace EDD\Lite\Admin\Promos\Notices {
         }
     }
     /**
+     * PDF Invoices Upgrade Notice class.
+     *
+     * @since 3.7.4
+     */
+    class PDFInvoices extends \EDD\Admin\Promos\Notices\Notice
+    {
+        /**
+         * Action hook for displaying the notice.
+         */
+        const DISPLAY_HOOK = 'admin_print_footer_scripts-download_page_edd-emails';
+        /**
+         * Type of promotional notice.
+         */
+        const TYPE = 'overlay';
+        /**
+         * Capability required to dismiss the notice.
+         */
+        const CAPABILITY = 'manage_shop_settings';
+        /**
+         * Duration (in seconds) that the notice is dismissed for.
+         * `0` means it's dismissed permanently.
+         *
+         * @since 3.7.4
+         * @return int
+         */
+        public static function dismiss_duration()
+        {
+        }
+        /**
+         * Renders the dismiss button for the notice.
+         * This is intentionally left blank as the dismiss button is rendered in the content.
+         *
+         * @since 3.7.4
+         * @return void
+         */
+        public function dismiss_button()
+        {
+        }
+        /**
+         * Gets the notice ID.
+         *
+         * @since 3.7.4
+         * @return string
+         */
+        public function get_id()
+        {
+        }
+        /**
+         * Displays the notice content.
+         *
+         * @since 3.7.4
+         * @return void
+         */
+        protected function _display()
+        {
+        }
+        /**
+         * Determines if the notice should be displayed.
+         *
+         * @since 3.7.4
+         * @return bool
+         */
+        protected function _should_display(): bool
+        {
+        }
+    }
+    /**
      * Preview Recommendations Upgrade Notice class.
      *
      * @since 3.6.2
@@ -62592,7 +64341,7 @@ namespace EDD\Lite\Admin\Promos {
          *
          * @var array
          */
-        protected $lite_notices = array('\EDD\Lite\Admin\Promos\Notices\FeaturedDownloads', '\EDD\Lite\Admin\Promos\Notices\PreviewRecommendations', '\EDD\Lite\Admin\Promos\Notices\CampaignTracker', '\EDD\Lite\Admin\Promos\Notices\ConditionalEmailTags');
+        protected $lite_notices = array('\EDD\Lite\Admin\Promos\Notices\FeaturedDownloads', '\EDD\Lite\Admin\Promos\Notices\PreviewRecommendations', '\EDD\Lite\Admin\Promos\Notices\CampaignTracker', '\EDD\Lite\Admin\Promos\Notices\ConditionalEmailTags', '\EDD\Lite\Admin\Promos\Notices\PDFInvoices');
         /**
          * Gets the notices.
          * This method overrides the parent method if an inactive pro install is detected.
@@ -63674,6 +65423,37 @@ namespace EDD\Orders {
         {
         }
     }
+    // @codeCoverageIgnore
+    /**
+     * Reads the reason an order was put on hold.
+     *
+     * @since 3.7.4
+     */
+    class HoldReason
+    {
+        /**
+         * Gets the labels of an order's recorded hold reasons, comma-separated.
+         *
+         * @since 3.7.4
+         *
+         * @param int $order_id The order ID.
+         * @return string An empty string when no reason was recorded.
+         */
+        public static function get_label($order_id): string
+        {
+        }
+        /**
+         * Whether a dispute can be recorded on an order: it is not on hold, or is held only for a discount.
+         *
+         * @since 3.7.4
+         *
+         * @param \EDD\Orders\Order|false $order The order.
+         * @return bool
+         */
+        public static function can_record_dispute($order): bool
+        {
+        }
+    }
     class Number
     {
         public function __construct()
@@ -63890,7 +65670,7 @@ namespace EDD\Orders {
          * Tax rate Adjustment object.
          *
          * @since 3.0
-         * @var   Adjustment|null
+         * @var   \EDD\Database\Rows\Adjustment|null
          */
         protected $tax_rate = null;
         /**
@@ -64052,7 +65832,7 @@ namespace EDD\Orders {
          * Retrieves the tax rate Adjustment object associated with the order.
          *
          * @since 3.0
-         * @return Adjustment|false|null
+         * @return \EDD\Database\Rows\Adjustment|false|null
          */
         public function get_tax_rate_object()
         {
@@ -64915,13 +66695,13 @@ namespace EDD\Orders\Refunds {
         /**
          * Original order being refunded.
          *
-         * @var Order
+         * @var \EDD\Orders\Order
          */
         protected $order;
         /**
          * All fees and credits associated with the original order. Includes both order-level and order-item-level.
          *
-         * @var Order_Adjustment[]
+         * @var \EDD\Orders\Order_Adjustment[]
          */
         protected $order_adjustments;
         /**
@@ -64957,7 +66737,7 @@ namespace EDD\Orders\Refunds {
         /**
          * Refund_Validator constructor.
          *
-         * @param Order        $order Original order being refunded.
+         * @param \EDD\Orders\Order        $order Original order being refunded.
          * @param array|string $order_items If `all` is supplied, then all items eligible for refund are included.
          * @param array|string $adjustments If `all` is supplied, then all adjustments eligible for refund are included.
          *
@@ -64990,6 +66770,26 @@ namespace EDD\Orders\Refunds {
          * @return array
          */
         public function get_refunded_adjustments()
+        {
+        }
+    }
+}
+namespace EDD\Orders {
+    // @codeCoverageIgnore
+    /**
+     * Describes who is changing an order's status.
+     *
+     * @since 3.7.4
+     */
+    class StatusChange
+    {
+        /**
+         * Whether a store admin is changing the order status on purpose, rather than a gateway or webhook.
+         *
+         * @since 3.7.4
+         * @return bool
+         */
+        public static function is_admin_decision(): bool
         {
         }
     }
@@ -65429,7 +67229,7 @@ namespace EDD\REST\Controllers {
          * Constructor.
          *
          * @since 3.6.2
-         * @param Security $security Security instance.
+         * @param \EDD\REST\Security $security Security instance.
          */
         public function __construct(\EDD\REST\Security $security)
         {
@@ -65581,7 +67381,7 @@ namespace EDD\REST\Controllers {
          * Constructor.
          *
          * @since 3.6.9
-         * @param Security $security Security instance.
+         * @param \EDD\REST\Security $security Security instance.
          */
         public function __construct(\EDD\REST\Security $security)
         {
@@ -65596,6 +67396,7 @@ namespace EDD\REST\Controllers {
          *
          * @since 3.6.9
          * @since 3.7.2 Fails the order before contacting PayPal when its discount uses could not be claimed.
+         * @since 3.7.4 Unlinks a resumed order from its earlier PayPal order before creating a new one.
          *
          * @param \WP_REST_Request $request Request object.
          * @return \WP_REST_Response|\WP_Error
@@ -65663,7 +67464,7 @@ namespace EDD\REST\Controllers {
          * Constructor.
          *
          * @since 3.6.9
-         * @param Security $security Security instance.
+         * @param \EDD\REST\Security $security Security instance.
          */
         public function __construct(\EDD\REST\Security $security)
         {
@@ -65677,6 +67478,7 @@ namespace EDD\REST\Controllers {
          *
          * @since 3.6.9
          * @since 3.7.2 Fails the order before contacting PayPal when its discount uses could not be claimed.
+         * @since 3.7.4 Unlinks a resumed order from its earlier PayPal order before creating a new one.
          *
          * @param \WP_REST_Request $request Request object.
          * @return \WP_REST_Response|\WP_Error
@@ -65769,7 +67571,7 @@ namespace EDD\REST\Routes {
          * Security instance.
          *
          * @since 3.6.5
-         * @var Security
+         * @var \EDD\REST\Security
          */
         protected $security;
         /**
@@ -65963,6 +67765,32 @@ namespace EDD\REST\Routes {
         {
         }
     }
+}
+namespace EDD\REST\Routes\Traits\PayPal {
+    /**
+     * Trait PaymentMethod
+     *
+     * @since 3.7.4
+     */
+    trait PaymentMethod
+    {
+        /**
+         * Allows a request only while the payment method is active, and with a valid cart token.
+         *
+         * A refusal stores its message for the checkout, which the client reloads.
+         *
+         * @since 3.7.4
+         *
+         * @param string           $slug    Payment method slug.
+         * @param \WP_REST_Request $request Request object.
+         * @return bool|\WP_Error True if allowed, WP_Error otherwise.
+         */
+        protected function check_payment_method_permission(string $slug, $request)
+        {
+        }
+    }
+}
+namespace EDD\REST\Routes {
     /**
      * Fastlane class.
      *
@@ -65972,6 +67800,7 @@ namespace EDD\REST\Routes {
      */
     class Fastlane extends \EDD\REST\Routes\Route
     {
+        use \EDD\REST\Routes\Traits\PayPal\PaymentMethod;
         /**
          * REST API base.
          *
@@ -65994,6 +67823,17 @@ namespace EDD\REST\Routes {
          * @return void
          */
         public function register()
+        {
+        }
+        /**
+         * Allows a request only while Fastlane is enabled, and with a valid cart token.
+         *
+         * @since 3.7.4
+         *
+         * @param \WP_REST_Request $request Request object.
+         * @return bool|\WP_Error True if allowed, WP_Error otherwise.
+         */
+        public function check_permission($request)
         {
         }
     }
@@ -66110,6 +67950,7 @@ namespace EDD\REST\Routes {
      */
     class UnbrandedCard extends \EDD\REST\Routes\Route
     {
+        use \EDD\REST\Routes\Traits\PayPal\PaymentMethod;
         /**
          * REST API base.
          *
@@ -66132,6 +67973,17 @@ namespace EDD\REST\Routes {
          * @return void
          */
         public function register()
+        {
+        }
+        /**
+         * Allows a request only while the on-checkout card fields are enabled, and with a valid cart token.
+         *
+         * @since 3.7.4
+         *
+         * @param \WP_REST_Request $request Request object.
+         * @return bool|\WP_Error True if allowed, WP_Error otherwise.
+         */
+        public function check_permission($request)
         {
         }
     }
@@ -66694,7 +68546,7 @@ namespace EDD\Reports\Data {
          *
          * @since 3.0
          *
-         * @return Chart\Manifest Chart manifest.
+         * @return \EDD\Reports\Data\Charts\v2\Manifest Chart manifest.
          */
         public function get_manifest()
         {
@@ -66759,7 +68611,7 @@ namespace EDD\Reports\Data\Charts\v2 {
          * @since 3.0
          *
          * @param string         $dataset_id Dataset ID.
-         * @param Chart_Endpoint $endpoint Chart endpoint object.
+         * @param \EDD\Reports\Data\Chart_Endpoint $endpoint Chart endpoint object.
          * @param array          $options Dataset options.
          */
         public function __construct($dataset_id, $endpoint, $options)
@@ -66790,7 +68642,7 @@ namespace EDD\Reports\Data\Charts\v2 {
          *
          * @since 3.0
          *
-         * @return Chart_Endpoint Chart endpoint.
+         * @return \EDD\Reports\Data\Chart_Endpoint Chart endpoint.
          */
         public function get_endpoint()
         {
@@ -66957,7 +68809,7 @@ namespace EDD\Reports\Data\Charts\v2 {
          *
          * @since 3.0
          *
-         * @param Chart_Endpoint $endpoint Chart endpoint.
+         * @param \EDD\Reports\Data\Chart_Endpoint $endpoint Chart endpoint.
          */
         public function __construct($endpoint)
         {
@@ -66977,7 +68829,7 @@ namespace EDD\Reports\Data\Charts\v2 {
          *
          * @since 3.0
          *
-         * @return Chart_Endpoint Chart endpoint.
+         * @return \EDD\Reports\Data\Chart_Endpoint Chart endpoint.
          */
         public function get_endpoint()
         {
@@ -67074,6 +68926,7 @@ namespace EDD\Reports\Data\Charts\v2 {
          * Builds the chart config.
          *
          * @since 3.0
+         * @since 3.7.4 Uses the period the endpoint charted, when it registers one.
          *
          * @return object Config object.
          */
@@ -67094,6 +68947,7 @@ namespace EDD\Reports\Data\Charts\v2 {
          * Retrieves the parsed chart options as an object.
          *
          * @since 3.0
+         * @since 3.7.4 Uses the period the endpoint charted, when it registers one.
          *
          * @return array Parsed chart options.
          */
@@ -68978,6 +70832,18 @@ namespace EDD\Reports\Dates {
     class Range
     {
         /**
+         * Retrieves the key/label pairs core defines, before the `edd_report_date_options` filter.
+         *
+         * Call no earlier than `init`. Labels are translated once and cached for the rest of the request.
+         *
+         * @since 3.7.4
+         *
+         * @return array Key/label pairs of the date range options core defines.
+         */
+        public static function defaults(): array
+        {
+        }
+        /**
          * Retrieves key/label pairs of date range options for use in a drop-down.
          *
          * Call no earlier than `init`. Labels are translated once and cached for the rest of the request.
@@ -69517,6 +71383,7 @@ namespace EDD\Reports\Endpoints\Charts {
          * Registers this chart with the reports system.
          *
          * @since 3.5.1
+         * @since 3.7.4 Registers the charted period, so the chart axis matches the data.
          */
         protected function register(): void
         {
@@ -72935,7 +74802,7 @@ namespace EDD\Sessions {
          * Cart constructor.
          *
          * @param \EDD_Cart $cart The cart object.
-         * @throws Exception If the cart object is invalid.
+         * @throws \EDD\Utils\Exception If the cart object is invalid.
          */
         public function __construct($cart)
         {
@@ -73409,7 +75276,7 @@ namespace EDD\Sessions\Managers {
          *
          * @since 3.3.0
          * @param string $session_key Customer ID.
-         * @return Session
+         * @return \EDD\Sessions\Session
          */
         public function get_session($session_key)
         {
@@ -76154,6 +78021,45 @@ namespace EDD\Upgrades\Orders {
         }
     }
 }
+namespace EDD\Upgrades\Settings {
+    /**
+     * Turns on Trust Cloudflare the first time a store manager loads the admin through Cloudflare.
+     *
+     * Anyone can send a request through Cloudflare's edge, but only a site proxied by Cloudflare
+     * can receive a store manager's logged-in request that way. It runs once, so the owner can
+     * turn the setting back off.
+     *
+     * @since 3.7.4
+     */
+    class TrustCloudflare implements \EDD\EventManagement\SubscriberInterface
+    {
+        /**
+         * The name of the upgrade.
+         *
+         * @since 3.7.4
+         * @var string
+         */
+        const UPGRADE_NAME = 'ip_trust_cloudflare_detected';
+        /**
+         * Get the events to subscribe to.
+         *
+         * @since 3.7.4
+         * @return array
+         */
+        public static function get_subscribed_events()
+        {
+        }
+        /**
+         * Turns on Trust Cloudflare when a store manager's request came through Cloudflare.
+         *
+         * @since 3.7.4
+         * @return void
+         */
+        public function maybe_trust_cloudflare()
+        {
+        }
+    }
+}
 namespace EDD\Upgrades\Utilities {
     // @codeCoverageIgnore
     /**
@@ -76742,10 +78648,7 @@ namespace EDD\Users {
         /**
          * Counts this submission against the caller's window, and reports whether it is allowed.
          *
-         * Keyed on edd_get_ip(), matching the limiter in cart recovery. That value reads
-         * HTTP_CLIENT_IP then HTTP_X_FORWARDED_FOR before REMOTE_ADDR, so a caller who sets either
-         * header lands in a fresh window and one who sends another address can spend theirs. The
-         * identifier is tracked in issue #2385 and this surface follows whatever it settles on.
+         * Keyed on edd_get_ip(), matching the limiter in cart recovery.
          *
          * Each call consumes a slot, so call it only once the submission is otherwise going to
          * create an account.
@@ -76760,7 +78663,7 @@ namespace EDD\Users {
          * The limiter this class counts submissions on.
          *
          * @since 3.7.1
-         * @return RateLimiter
+         * @return \EDD\Utils\Validators\RateLimiter
          */
         public static function limiter()
         {
@@ -77457,7 +79360,7 @@ namespace EDD\Utils {
     class EnvironmentChecker
     {
         /**
-         * @var Pass_Manager
+         * @var \EDD\Admin\Pass_Manager
          */
         protected $passManager;
         /**
@@ -77614,8 +79517,10 @@ namespace EDD\Utils {
          * Determines if the current WordPress version matches the condition.
          *
          * @since 3.6.5
+         * @since 3.7.4 Pre-release suffixes are ignored, so a pre-release matches its release.
          *
-         * @param string $currentWpVersion The current WordPress version (e.g., "6.4.2").
+         * @param string $currentWpVersion The current WordPress version (e.g., "6.4.2"). A pre-release build
+         *                                 such as "7.2-beta5-65392-src" is accepted.
          * @param string $condition        The condition to match (e.g., "wp-6-4" or "wp-6-x").
          *
          * @return bool
@@ -77887,6 +79792,280 @@ namespace EDD\Utils {
         {
         }
     }
+}
+namespace EDD\Utils\IP {
+    /**
+     * Recognizes requests relayed by Cloudflare's edge network.
+     *
+     * @since 3.7.4
+     */
+    class Cloudflare
+    {
+        /**
+         * The option holding refreshed ranges.
+         *
+         * @since 3.7.4
+         * @var string
+         */
+        const OPTION_NAME = 'edd_cloudflare_ranges';
+        /**
+         * The ranges published at cloudflare.com/ips, as of the release.
+         *
+         * @since 3.7.4
+         * @var string[]
+         */
+        const RANGES = array('173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18', '108.162.192.0/18', '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13', '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22', '2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32', '2405:8100::/32', '2a06:98c0::/29', '2c0f:f248::/32');
+        /**
+         * The China Network ranges published at cloudflare.com/ips under JD Cloud, as of the release.
+         *
+         * @since 3.7.4
+         * @var string[]
+         */
+        const JDCLOUD_RANGES = array('14.204.96.224/27', '27.36.126.224/27', '27.128.218.224/27', '36.154.11.224/27', '42.236.121.160/27', '58.144.236.160/27', '60.13.99.64/26', '101.69.205.224/27', '103.44.252.32/27', '106.225.240.96/27', '111.7.87.160/27', '111.48.106.32/27', '111.124.70.32/27', '111.170.27.96/27', '112.49.47.96/27', '113.56.217.96/27', '114.67.161.32/27', '114.67.192.208/28', '116.163.41.64/26', '116.198.49.144/28', '116.198.165.16/28', '117.187.40.32/27', '117.187.185.32/27', '118.180.26.32/27', '119.0.67.32/27', '119.6.235.32/27', '119.188.204.32/27', '120.220.55.96/27', '120.226.37.160/27', '120.232.41.160/27', '121.17.125.32/27', '122.190.152.160/27', '122.226.163.224/27', '123.138.203.160/27', '124.166.232.32/27', '124.225.84.32/27', '124.236.72.32/27', '125.77.31.224/27', '150.138.153.192/26', '182.201.240.224/27', '183.131.87.224/27', '198.41.130.16/28', '218.30.73.160/27', '218.207.1.32/27', '220.185.189.128/25', '222.211.66.64/27', '223.85.111.224/27', '2400:cb00:164:0:1000::/68', '2403:1ec0:1200:ff98::/64', '2403:1ec0:1400:ff01::/64', '2403:1ec0:1400:ff05::/64', '2403:1ec0:1610:ff05::/64', '2408:8719:64:50:1000::/68', '2408:871a:8810:205:1000::/68', '2408:8720:806:102:1000::/68', '2408:8726:3000:fff4:1000::/68', '2408:8740:71fc:406:1000::/68', '2408:874f:8000:20:1000::/68', '2408:874f:b000:4:1000::/68', '2408:8752:600:6:1000::/68', '2408:8756:4cff:d002:1000::/68', '2408:8760:107:2:1000::/68', '2408:8766:5:3:1000::/68', '2408:876c:2c0:112:1000::/68', '2408:8773:fff:ffe1:1000::/68', '2409:8720:4001:2:1000::/68', '2409:8760:1e81:52:1000::/68', '2409:8c34:d00:6:1000::/68', '2409:8c3c:1400:5:1000::/68', '2409:8c44:1b00:d06:1000::/68', '2409:8c4c:c00:1505:1000::/68', '2409:8c50:a00:2213:1000::/68', '2409:8c54:4010:1a:1000::/68', '2409:8c62:e10:a04:1000::/68', '2409:8c6a:3a11:2:1000::/68', '2409:8c6a:4c11:1101:1000::/68', '240e:b1:9801:20d:1000::/68', '240e:cf:8800:1b:1000::/68', '240e:f7:4d0f:601:1000::/68', '240e:f7:7c00:821:1000::/68', '240e:90d:1101:203:1000::/68', '240e:914:4005:1:1000::/68', '240e:935:a04:2b21:1000::/68', '240e:938:a05:22:1000::/68', '240e:938:a08:305:1000::/68', '240e:940:e009:14e:1000::/68', '240e:944:8:5:1000::/68', '240e:954:2000:20e:1000::/68', '240e:95d:c02:7:1000::/68', '240e:965:820:105:1000::/68', '240e:974:e200:2305:1000::/68', '240e:97c:4014:102:1000::/68');
+        /**
+         * Whether an address belongs to Cloudflare's edge.
+         *
+         * @since 3.7.4
+         * @param string $ip A validated IP address.
+         * @return bool
+         */
+        public function contains(string $ip): bool
+        {
+        }
+        /**
+         * Gets the edge ranges, preferring a refreshed list over the bundled one.
+         *
+         * @since 3.7.4
+         * @return string[]
+         */
+        public function get_ranges(): array
+        {
+        }
+    }
+    // @codeCoverageIgnore
+    /**
+     * Validates the entries IP range lists are built from.
+     *
+     * @since 3.7.4
+     */
+    class Range
+    {
+        /**
+         * Whether an entry is a single IP address or a CIDR range no broader than the minimum prefix.
+         *
+         * @since 3.7.4
+         *
+         * @param string $entry           A trimmed address or range.
+         * @param int    $min_ipv4_prefix The broadest IPv4 prefix accepted.
+         * @param int    $min_ipv6_prefix The broadest IPv6 prefix accepted.
+         * @return bool
+         */
+        public static function is_valid(string $entry, int $min_ipv4_prefix = 0, int $min_ipv6_prefix = 0): bool
+        {
+        }
+        /**
+         * Gets the canonical form of an IP address, so one address compares equal however it was written.
+         *
+         * An IPv4-mapped IPv6 address returns its IPv4 form, so it matches IPv4 ranges.
+         *
+         * @since 3.7.4
+         *
+         * @param string $ip The candidate address.
+         * @return string|null Null when the address is not valid.
+         */
+        public static function normalize(string $ip): ?string
+        {
+        }
+        /**
+         * Whether an entry is an IPv4-mapped IPv6 range, which IPv4 addresses can never match.
+         *
+         * @since 3.7.4
+         *
+         * @param string $entry A trimmed address or range.
+         * @return bool
+         */
+        public static function is_mapped_range(string $entry): bool
+        {
+        }
+    }
+    // @codeCoverageIgnore
+    /**
+     * Resolves the client address, believing forwarded headers only from a trusted hop.
+     *
+     * @since 3.7.4
+     */
+    class Resolver
+    {
+        /**
+         * Returned when the connecting address is missing or invalid.
+         *
+         * @since 3.7.4
+         * @var string
+         */
+        const FALLBACK = '127.0.0.1';
+        /**
+         * The forwarded headers the resolver reads, keyed by their $_SERVER name.
+         *
+         * @since 3.7.4
+         * @var string[]
+         */
+        const FORWARDED_HEADERS = array('HTTP_X_FORWARDED_FOR' => 'X-Forwarded-For', 'HTTP_CF_CONNECTING_IP' => 'CF-Connecting-IP');
+        /**
+         * Reads the trusted proxies and Cloudflare's edge.
+         *
+         * @since 3.7.4
+         */
+        public function __construct()
+        {
+        }
+        /**
+         * Gets the client IP address for the current request.
+         *
+         * @since 3.7.4
+         * @return string
+         */
+        public function get(): string
+        {
+        }
+        /**
+         * Whether the current request forwarded a public address that the resolver did not use.
+         *
+         * @since 3.7.4
+         * @return bool
+         */
+        public function ignores_forwarded_headers(): bool
+        {
+        }
+        /**
+         * Whether every forwarded address the resolver did not use sits left of the resolved client.
+         *
+         * The visitor's own VPN or corporate proxy writes there, and so does an untrusted proxy service
+         * on the store's side, so the request alone cannot tell which.
+         *
+         * @since 3.7.4
+         * @return bool
+         */
+        public function ignores_only_client_side_addresses(): bool
+        {
+        }
+        /**
+         * Whether the request came through a Cloudflare edge the store does not trust.
+         *
+         * The edge is the resolved address, so one a trusted local proxy reported counts too.
+         *
+         * @since 3.7.4
+         * @return bool
+         */
+        public function is_from_untrusted_cloudflare(): bool
+        {
+        }
+        /**
+         * Whether the request carried CF-Connecting-IP from a public address outside Cloudflare's published ranges.
+         *
+         * Dedicated CDN Egress IPs connect this way, and only a Custom trusted proxy entry covers them.
+         *
+         * @since 3.7.4
+         * @return bool
+         */
+        public function is_from_unlisted_cloudflare_egress(): bool
+        {
+        }
+        /**
+         * Whether Cloudflare proxied the request, through an edge the store does not trust.
+         *
+         * Cloudflare sends CF-Connecting-IP on every request it proxies to the origin.
+         *
+         * @since 3.7.4
+         * @return bool
+         */
+        public function is_proxied_by_untrusted_cloudflare(): bool
+        {
+        }
+    }
+    /**
+     * Decides which connecting addresses may speak for the client through a forwarded header.
+     *
+     * @since 3.7.4
+     */
+    class TrustedProxies
+    {
+        /**
+         * Trust the loopback and private networks.
+         *
+         * @since 3.7.4
+         * @var string
+         */
+        const MODE_AUTO = 'auto';
+        /**
+         * Trust nothing; the connecting address is always the client.
+         *
+         * @since 3.7.4
+         * @var string
+         */
+        const MODE_DIRECT = 'direct';
+        /**
+         * Trust loopback plus the addresses the site owner listed.
+         *
+         * @since 3.7.4
+         * @var string
+         */
+        const MODE_CUSTOM = 'custom';
+        /**
+         * Networks no client on the public internet can connect from.
+         *
+         * @since 3.7.4
+         * @var string[]
+         */
+        const PRIVATE_RANGES = array('127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '100.64.0.0/10', '::1', 'fc00::/7');
+        /**
+         * The loopback networks.
+         *
+         * @since 3.7.4
+         * @var string[]
+         */
+        const LOOPBACK_RANGES = array('127.0.0.0/8', '::1');
+        /**
+         * Reads the detection mode from the settings.
+         *
+         * @since 3.7.4
+         */
+        public function __construct()
+        {
+        }
+        /**
+         * Whether forwarded headers are ignored entirely.
+         *
+         * @since 3.7.4
+         * @return bool
+         */
+        public function is_direct(): bool
+        {
+        }
+        /**
+         * Whether Cloudflare's edge may report the client address.
+         *
+         * Off unless the owner opts in: anyone can send a request through Cloudflare, with
+         * client IP headers of their choosing, to a store that is not behind it.
+         *
+         * @since 3.7.4
+         * @return bool
+         */
+        public function trusts_cloudflare(): bool
+        {
+        }
+        /**
+         * Whether an address is a proxy whose forwarded header can be believed.
+         *
+         * @since 3.7.4
+         * @param string $ip A validated IP address.
+         * @return bool
+         */
+        public function is_trusted(string $ip): bool
+        {
+        }
+    }
+}
+namespace EDD\Utils {
     /**
      * Identifier class.
      *
@@ -78737,7 +80916,7 @@ namespace EDD\Utils\Validators {
          *
          * @since 3.6.5
          * @param string $identifier Unique identifier to limit (e.g. IP address, user id, session id).
-         * @return true|WP_Error True if allowed, WP_Error if rate limited.
+         * @return true|\WP_Error True if allowed, WP_Error if rate limited.
          */
         public function check(string $identifier)
         {
@@ -78943,6 +81122,7 @@ namespace EDD\Blocks\Admin\Scripts {
      * @since 3.7.0 Switched from enqueue_block_assets (which also loads in the
      *                        editor's admin chrome, overriding metabox styles) to inlining
      *                        the stylesheet into the iframe via block_editor_settings_all.
+     * @since 3.7.4 Also inlines the shared components stylesheet, which blocks depend on only outside the admin.
      * @param array $editor_settings Block editor settings.
      * @return array
      */
@@ -79500,10 +81680,12 @@ namespace EDD\Blocks\Forms {
  * @since 2.0
  */
 namespace EDD\Blocks\Recaptcha {
+    // @codeCoverageIgnore
     /**
      * Registers the CAPTCHA script.
      *
      * @since 2.0
+     * @deprecated 3.7.4 Use \EDD\Captcha\Handler::register() instead.
      * @return void
      */
     function register_script()
@@ -79513,6 +81695,7 @@ namespace EDD\Blocks\Recaptcha {
      * Initialize reCAPTCHA scripts and fields.
      *
      * @since 2.0
+     * @deprecated 3.7.4 Use \EDD\Captcha\Handler::render() instead.
      * @return void
      */
     function initialize()
@@ -79522,6 +81705,7 @@ namespace EDD\Blocks\Recaptcha {
      * Renders the hidden inputs needed for reCAPTCHA validation.
      *
      * @since 2.0
+     * @deprecated 3.7.4 Use \EDD\Captcha\Handler::render_input() instead.
      * @return void
      */
     function do_inputs()
@@ -79531,6 +81715,7 @@ namespace EDD\Blocks\Recaptcha {
      * Enqueues the script.
      *
      * @since 2.0
+     * @deprecated 3.7.4 Use wp_enqueue_script( 'edd-captcha' ) instead.
      * @return void
      */
     function enqueue()
@@ -79560,6 +81745,7 @@ namespace EDD\Blocks\Recaptcha {
      * Gets the array of localized parameters for the CAPTCHA.
      *
      * @since 2.0
+     * @deprecated 3.7.4 Use \EDD\Captcha\Handler::get_localize_args() instead.
      * @param \EDD\Captcha\Providers\Provider|null $provider The active provider.
      * @return array
      */
@@ -79569,9 +81755,8 @@ namespace EDD\Blocks\Recaptcha {
     /**
      * Gets the CAPTCHA site key if a provider is configured.
      *
-     * Backwards compatible function that returns the active provider's site key.
-     *
      * @since 2.0
+     * @deprecated 3.7.4 Use \EDD\Captcha\Handler::get_site_key() instead.
      * @return false|string
      */
     function get_site_key()
@@ -79943,10 +82128,25 @@ namespace EDD\Blocks\Styles {
      * and manually enqueue the block style on demand.
      *
      * @since 2.0.8
-     * @param array $metadata
+     * @param array $metadata The block metadata.
      * @return array
      */
     function filter_block_type_metadata($metadata)
+    {
+    }
+    /**
+     * Makes an EDD block's own stylesheets depend on the shared components stylesheet.
+     *
+     * Added as a dependency rather than a block.json `style` entry, which would rename the block's
+     * stylesheet handle. Skipped in the admin, where the components stylesheet would reach the
+     * editor's own screens; the editor canvas inlines it instead.
+     *
+     * @since 3.7.4
+     * @param array $settings The block type settings, with its style handles registered.
+     * @param array $metadata The block metadata.
+     * @return array
+     */
+    function add_components_style_dependency($settings, $metadata)
     {
     }
     /**
@@ -79964,7 +82164,8 @@ namespace EDD\Blocks\Styles {
      * Enqueue the base styles for a block.
      *
      * @since 2.0.8
-     * @param string $block_name
+     * @since 3.7.4 Depends on the shared components stylesheet.
+     * @param string $block_name The block name, including the `edd/` namespace.
      * @return void
      */
     function enqueue_base_styles($block_name)
@@ -80255,7 +82456,7 @@ namespace EDD\Gateways\PayPal\Admin {
      * @param string $nonce       The nonce to use for the request.
      *
      * @return array
-     * @throws PayPal\Exceptions\API_Exception If the request fails.
+     * @throws \EDD\Gateways\PayPal\Exceptions\API_Exception If the request fails.
      */
     function get_merchant_status($merchant_id, $nonce = '')
     {
@@ -80453,8 +82654,9 @@ namespace EDD\Gateways\PayPal {
      *
      * @since 2.11
      * @since 3.7.2 Fails the order before contacting PayPal when its discount uses could not be claimed.
+     * @since 3.7.4 Unlinks a resumed order from its earlier PayPal order before creating a new one.
      * @param array $purchase_data Purchase data.
-     * @throws Gateway_Exception If an error occurs.
+     * @throws \EDD\Gateways\PayPal\Exceptions\Gateway_Exception If an error occurs.
      * @return void
      */
     function create_order($purchase_data)
@@ -80465,7 +82667,8 @@ namespace EDD\Gateways\PayPal {
      *
      * @since 2.11
      * @since 3.7.2 Redeems the order's discounts before capture and retries a declined order.
-     * @throws Gateway_Exception If an error occurs.
+     * @since 3.7.4 Leaves the order processing when the capture does not cover its total.
+     * @throws \EDD\Gateways\PayPal\Exceptions\Gateway_Exception If an error occurs.
      * @throws \Throwable An unexpected error; the order is put back unless PayPal captured it.
      */
     function capture_order()
@@ -80846,11 +83049,11 @@ namespace EDD\Gateways\PayPal {
      *
      * @link  https://developer.paypal.com/docs/api/payments/v2/#captures_refund
      *
-     * @param Order|\EDD_Payment $payment_or_order Order or payment object.
-     * @param Order|null         $refund_object   Refund object.
+     * @param \EDD\Orders\Order|\EDD_Payment $payment_or_order Order or payment object.
+     * @param \EDD\Orders\Order|null         $refund_object   Refund object.
      *
      * @since 2.11
-     * @throws API_Exception If the request fails.
+     * @throws \EDD\Gateways\PayPal\Exceptions\API_Exception If the request fails.
      * @throws \Exception    If the transaction ID is missing.
      */
     function refund_transaction($payment_or_order, ?\EDD\Orders\Order $refund_object = null)
@@ -80965,8 +83168,8 @@ namespace EDD\Gateways\PayPal\Webhooks {
      * @param string $mode Store mode. Either `sandbox` or `live`. If omitted, current store mode is used.
      *
      * @return true
-     * @throws API_Exception
-     * @throws Authentication_Exception
+     * @throws \EDD\Gateways\PayPal\Exceptions\API_Exception
+     * @throws \EDD\Gateways\PayPal\Exceptions\Authentication_Exception
      */
     function create_webhook($mode = '')
     {
@@ -80980,8 +83183,8 @@ namespace EDD\Gateways\PayPal\Webhooks {
      *
      * @since 2.11
      * @return true
-     * @throws API_Exception
-     * @throws Authentication_Exception
+     * @throws \EDD\Gateways\PayPal\Exceptions\API_Exception
+     * @throws \EDD\Gateways\PayPal\Exceptions\Authentication_Exception
      */
     function sync_webhook($mode = '')
     {
@@ -81001,8 +83204,8 @@ namespace EDD\Gateways\PayPal\Webhooks {
      * @param string $mode Mode to get the webhook in. If omitted, current store mode is used.
      *
      * @return object|false Webhook object on success, false if there is no webhook set up.
-     * @throws API_Exception
-     * @throws Authentication_Exception
+     * @throws \EDD\Gateways\PayPal\Exceptions\API_Exception
+     * @throws \EDD\Gateways\PayPal\Exceptions\Authentication_Exception
      */
     function get_webhook_details($mode = '')
     {
@@ -81014,8 +83217,8 @@ namespace EDD\Gateways\PayPal\Webhooks {
      *
      * @param string $mode
      *
-     * @throws API_Exception
-     * @throws Authentication_Exception
+     * @throws \EDD\Gateways\PayPal\Exceptions\API_Exception
+     * @throws \EDD\Gateways\PayPal\Exceptions\Authentication_Exception
      */
     function delete_webhook($mode = '')
     {
@@ -83163,7 +85366,6 @@ namespace {
     /**
      * Registers the dashboard widgets
      *
-     * @author Sunny Ratilal
      * @since 1.2.2
      * @return void
      */
@@ -83177,7 +85379,6 @@ namespace {
      * the current month's sales and earnings, total sales and earnings best selling
      * downloads as well as recent purchases made on your EDD Store.
      *
-     * @author Sunny Ratilal
      * @since 1.2.2
      * @return void
      */
@@ -84182,7 +86383,7 @@ namespace {
      *
      * @since 3.0
      *
-     * @param Order $refund Current Refund.
+     * @param \EDD\Orders\Order $refund Current Refund.
      */
     function edd_refund_details_notice($refund)
     {
@@ -84193,7 +86394,7 @@ namespace {
      *
      * @since 3.0
      *
-     * @param Order $refund Current Refund.
+     * @param \EDD\Orders\Order $refund Current Refund.
      */
     function edd_refund_details_items($refund)
     {
@@ -84203,7 +86404,7 @@ namespace {
      *
      * @since 3.0
      *
-     * @param Order $refund Current Refund.
+     * @param \EDD\Orders\Order $refund Current Refund.
      */
     function edd_refund_details_notes($refund)
     {
@@ -84213,7 +86414,7 @@ namespace {
      *
      * @since 3.0
      *
-     * @param Order $refund Current Refund.
+     * @param \EDD\Orders\Order $refund Current Refund.
      */
     function edd_refund_details_attributes($refund)
     {
@@ -84223,7 +86424,7 @@ namespace {
      *
      * @since 3.0
      *
-     * @param Order $refund
+     * @param \EDD\Orders\Order $refund
      */
     function edd_refund_details_related_refunds($refund)
     {
@@ -86783,8 +88984,9 @@ namespace {
      * Get the URL of the Transaction Failed page.
      *
      * @since 1.3.4
+     * @since 3.7.4 Always returns an absolute URL, falling back to the home URL when the page cannot be resolved.
      * @param bool $extras Extras to append to the URL.
-     * @return mixed|void Full URL to the Transaction Failed page, if present, home page if it doesn't exist.
+     * @return string Full URL to the Transaction Failed page, or the home URL if it is not set, does not exist or is not published.
      */
     function edd_get_failed_transaction_uri($extras = \false)
     {
@@ -89617,6 +91819,15 @@ namespace {
     function edd_email_tag_billing_address($payment_id)
     {
     }
+    /**
+     * Blocks access to download attachments.
+     *
+     * @since 1.2.2
+     * @deprecated 3.7.4 Replaced with EDD\API\WP\Attachments::block_attachment_page().
+     */
+    function edd_block_attachments()
+    {
+    }
     // @codeCoverageIgnore
     /**
      * Add a discount.
@@ -92184,6 +94395,7 @@ namespace {
      * Checks if an enabled gateway supports buy now.
      *
      * @since 1.8
+     * @since 3.7.4 Returns false while the checkout CAPTCHA applies.
      *
      * @return bool True if the shop supports buy now, false otherwise.
      */
@@ -92466,7 +94678,7 @@ namespace {
     /**
      * Shows a checkbox to automatically refund payments in PayPal.
      *
-     * @param Order $order The order object.
+     * @param \EDD\Orders\Order $order The order object.
      *
      * @since 3.0
      * @return void
@@ -92491,8 +94703,8 @@ namespace {
      *
      * @since  2.6.0
      *
-     * @param EDD_Payment|Order|int $payment_id_or_object The ID or object of the order to refund.
-     * @param Order|null            $refund_object        Optional. The refund object associated with this
+     * @param EDD_Payment|\EDD\Orders\Order|int $payment_id_or_object The ID or object of the order to refund.
+     * @param \EDD\Orders\Order|null            $refund_object        Optional. The refund object associated with this
      *                                                    transaction refund. If provided, then the refund
      *                                                    amount is used as the transaction refund amount (used for
      *                                                    partial refunds), and an EDD transaction record will be
@@ -92591,16 +94803,6 @@ namespace {
      * @return string             The HTML markup to link to the dispute
      */
     function edds_link_dispute_id($dispute_id, $order)
-    {
-    }
-    /**
-     * Update the order hold reasons with Stripe-specific reasons.
-     *
-     * @since  3.2.0
-     * @param  array $reasons The reasons for holding an order
-     * @return array          The updated reasons
-     */
-    function edds_order_hold_reasons($reasons)
     {
     }
     /**
@@ -93366,10 +95568,9 @@ namespace {
     /**
      * Get the current elements mode.
      *
-     * If the user is gated into the legacy mode, set the default to card-elements.
-     *
      * @since 2.9.0
      * @since 2.9.5.1 We're now listening for an elements_mode flag in POST requests.
+     * @since 3.7.4 Resolved by `\EDD\Gateways\Stripe\ElementsMode::get()`.
      *
      * @return string The elements mode string.
      */
@@ -93743,8 +95944,8 @@ namespace {
      *
      * @since 2.8.7
      *
-     * @param int|Order  $order_id_or_object         The ID or object (EDD 3.0+ only) of the order to refund.
-     * @param Order|null $refund_object              Optional. The refund object associated with this
+     * @param int|\EDD\Orders\Order  $order_id_or_object         The ID or object (EDD 3.0+ only) of the order to refund.
+     * @param \EDD\Orders\Order|null $refund_object              Optional. The refund object associated with this
      *                                               charge refund. If provided, then the refund amount
      *                                               is used as the charge refund amount (for partial refunds), and
      *                                               an EDD transaction record will be inserted (EDD 3.0+ only).
@@ -93883,6 +96084,16 @@ namespace {
     {
     }
     /**
+     * Update the order hold reasons with Stripe-specific reasons.
+     *
+     * @since  3.2.0
+     * @param  array $reasons The reasons for holding an order.
+     * @return array          The updated reasons
+     */
+    function edds_order_hold_reasons($reasons)
+    {
+    }
+    /**
      * Returns a list of error codes and corresponding localized error messages.
      *
      * @since 2.8.0
@@ -93969,10 +96180,8 @@ namespace {
      * @link https://stripe.com/docs/payments/intents
      * @since 2.7.0
      *
-     * @param array $purchase_data {
-     *   Purchase form data.
-     *
-     * }
+     * @param array $purchase_data Purchase form data.
+     * @throws \EDD_Stripe_Gateway_Exception If the purchase cannot be processed; caught here and sent as a JSON error.
      */
     function edds_process_purchase_form($purchase_data)
     {
@@ -94574,6 +96783,7 @@ namespace {
      * Determines if Payment Requests are enabled.
      *
      * @since 2.8.0
+     * @since 3.7.4 Disabled outside checkout while the checkout CAPTCHA applies.
      *
      * @param array|string $context Context the Payment Request Button is being output in.
      *                              Default empty, checks if any are enabled.
@@ -95059,7 +97269,7 @@ namespace {
      * @since 3.0
      *
      * @param int $api_request_log_id API request log ID.
-     * @return Api_Request_Log|false Api_Request_Log object if successful, false otherwise.
+     * @return \EDD\Logs\Api_Request_Log|false Api_Request_Log object if successful, false otherwise.
      */
     function edd_get_api_request_log($api_request_log_id = 0)
     {
@@ -95072,7 +97282,7 @@ namespace {
      * @param string $field Database table field.
      * @param string $value Value of the row.
      *
-     * @return Api_Request_Log|false Api_Request_Log object if successful, false otherwise.
+     * @return \EDD\Logs\Api_Request_Log|false Api_Request_Log object if successful, false otherwise.
      */
     function edd_get_api_request_log_by($field = '', $value = '')
     {
@@ -95086,7 +97296,7 @@ namespace {
      *
      * @param array $args Arguments. See `EDD\Database\Queries\Log_Api_Request` for
      *                    accepted arguments.
-     * @return Api_Request_Log[] Array of `Api_Request_Log` objects.
+     * @return \EDD\Logs\Api_Request_Log[] Array of `Api_Request_Log` objects.
      */
     function edd_get_api_request_logs($args = array())
     {
@@ -95274,7 +97484,7 @@ namespace {
      * @since 3.0
      *
      * @param int $file_download_log_id Log ID.
-     * @return File_Download_Log|false Log object if successful, false otherwise.
+     * @return \EDD\Logs\File_Download_Log|false Log object if successful, false otherwise.
      */
     function edd_get_file_download_log($file_download_log_id = 0)
     {
@@ -95287,7 +97497,7 @@ namespace {
      * @param string $field Database table field.
      * @param string $value Value of the row.
      *
-     * @return File_Download_Log|false Log object if successful, false otherwise.
+     * @return \EDD\Logs\File_Download_Log|false Log object if successful, false otherwise.
      */
     function edd_get_file_download_log_by($field = '', $value = '')
     {
@@ -95301,7 +97511,7 @@ namespace {
      *
      * @param array $args Arguments. See `EDD\Database\Queries\Log_File_Download`
      *                    for accepted arguments.
-     * @return File_Download_Log[] Array of `File_Download_Log` objects.
+     * @return \EDD\Logs\File_Download_Log[] Array of `File_Download_Log` objects.
      */
     function edd_get_file_download_logs($args = array())
     {
@@ -95526,7 +97736,7 @@ namespace {
      * @since 3.0
      *
      * @param int $log_id Log ID.
-     * @return Log|false Log object if successful, false otherwise.
+     * @return \EDD\Logs\Log|false Log object if successful, false otherwise.
      */
     function edd_get_log($log_id = 0)
     {
@@ -95539,7 +97749,7 @@ namespace {
      * @param string $field Database table field.
      * @param string $value Value of the row.
      *
-     * @return Log|false Log object if successful, false otherwise.
+     * @return \EDD\Logs\Log|false Log object if successful, false otherwise.
      */
     function edd_get_log_by($field = '', $value = '')
     {
@@ -95553,7 +97763,7 @@ namespace {
      *
      * @param array $args Arguments. See `EDD\Database\Queries\Log` for
      *                    accepted arguments.
-     * @return Log[] Array of `Log` objects.
+     * @return \EDD\Logs\Log[] Array of `Log` objects.
      */
     function edd_get_logs($args = array())
     {
@@ -95815,6 +98025,8 @@ namespace {
      * Returns the IP address of the current visitor
      *
      * @since 1.0.8.2
+     * @since 3.7.4 Forwarded headers are believed only from a trusted proxy or Cloudflare, and
+     *                       Client-IP is no longer read.
      * @return string $ip User's IP address
      */
     function edd_get_ip()
@@ -99798,6 +102010,9 @@ namespace {
      *                       price ID is null, rather than any order item for the product. Also,
      *                       $args now accepts a `file_key`. When one is passed, a directly purchased
      *                       item grants access only to the files its price option is entitled to.
+     * @since 3.7.4 A bundle grants only the entries its purchased price option includes, and an
+     *                       entry naming a price option grants only that option's files. An entry naming
+     *                       no price option is the whole product.
      * @return bool
      */
     function edd_order_grants_access_to_download_files($args)
@@ -100086,22 +102301,13 @@ namespace {
      * Process a straight-to-gateway purchase.
      *
      * @since 1.7
+     * @since 3.7.4 Sends the customer back to checkout while the checkout CAPTCHA applies.
      * @return void
      */
     function edd_process_straight_to_gateway($data)
     {
     }
     // @codeCoverageIgnore
-    /**
-     * Blocks access to download attachments.
-     *
-     * Only blocks files that are listed as downloadable files for the product.
-     *
-     * @since 1.2.2
-     */
-    function edd_block_attachments()
-    {
-    }
     /**
      * Auto flush permalinks wth a soft flush when a 404 error is detected on an
      * EDD page.
